@@ -1,0 +1,36 @@
+{
+  "name": "@flyer103/work-board-conformance",
+  "version": "0.1.0",
+  "description": "Executable conformance suite for Work Board Protocol v0.1 implementations.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./src/index.js",
+  "bin": {
+    "work-board-conformance": "./bin/conformance.js"
+  },
+  "exports": {
+    ".": "./src/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@flyer103/work-board-protocol": "0.1.0"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "dsh",
+    "work-board",
+    "conformance",
+    "protocol"
+  ]
+}

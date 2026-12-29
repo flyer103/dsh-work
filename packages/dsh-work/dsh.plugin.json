@@ -1,0 +1,25 @@
+{
+  "id": "dsh-work",
+  "version": "0.1.0",
+  "main": "./lib/index.js",
+  "description": "Reference DSH plugin for Work Board Protocol v0.1: durable tasks, explicit runs and leases, session dispatch, evidence, and human acceptance.",
+  "contributes": {
+    "tools": [
+      "work_create",
+      "work_list",
+      "work_get",
+      "work_claim",
+      "work_heartbeat",
+      "work_complete",
+      "work_block",
+      "work_fail",
+      "work_comment"
+    ]
+  },
+  "license": "MIT",
+  "testedWith": {
+    "dsh": "0.4.1-alpha.1",
+    "note": "metadata only; DSH does not read this file"
+  },
+  "homepage": "https://github.com/flyer103/dsh-work"
+}

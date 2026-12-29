@@ -1,0 +1,32 @@
+{
+  "name": "@flyer103/work-board-protocol",
+  "version": "0.1.0",
+  "description": "Work Board Protocol v0.1: state machine, schemas and a reference in-memory board.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./schemas/*": "./schemas/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "schemas",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "dsh",
+    "agent",
+    "work-board",
+    "lease",
+    "protocol"
+  ]
+}

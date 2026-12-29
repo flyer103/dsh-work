@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Work board",
+    "description": "A durable task board for DSH sessions: explicit runs and leases, session dispatch, evidence, and human acceptance.",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Work Board Protocol v0.1 Run (public view)",
+  "description": "Public run view. leaseToken and leaseMs are internal and MUST NEVER appear here.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "taskId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "enum": [
+        "running",
+        "completed",
+        "blocked",
+        "failed",
+        "expired",
+        "cancelled"
+      ]
+    },
+    "actor": {
+      "$ref": "#/$defs/runActor"
+    },
+    "sessionId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "leaseExpiresAt": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "heartbeatAt": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "startedAt": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "endedAt": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20000,
+      "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 4000,
+        "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+      }
+    },
+    "artifacts": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "$ref": "#/$defs/artifact"
+      }
+    },
+    "error": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000,
+      "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000,
+      "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+    }
+  },
+  "required": [
+    "id",
+    "taskId",
+    "status",
+    "actor",
+    "sessionId",
+    "leaseExpiresAt",
+    "heartbeatAt",
+    "startedAt"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "runActor": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "agent"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "artifact": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,0 +1,213 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Work Board Protocol v0.1 Event",
+  "description": "A board-global sequenced mutation event. data MUST NOT contain leaseToken or leaseMs.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "type": {
+      "enum": [
+        "task.created",
+        "task.assigned",
+        "task.commented",
+        "task.claimed",
+        "run.heartbeat",
+        "run.completed",
+        "run.blocked",
+        "run.failed",
+        "run.expired",
+        "task.accepted",
+        "task.rejected",
+        "task.unblocked",
+        "task.cancelled"
+      ]
+    },
+    "taskId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "runId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "actor": {
+      "$ref": "#/$defs/actor"
+    },
+    "at": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "data": {
+      "type": "object",
+      "propertyNames": {
+        "not": {
+          "enum": [
+            "leaseToken",
+            "leaseMs"
+          ]
+        }
+      },
+      "properties": {
+        "runId": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "leaseExpiresAt": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/dataValue"
+      }
+    }
+  },
+  "required": [
+    "id",
+    "seq",
+    "type",
+    "taskId",
+    "actor",
+    "at"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "enum": [
+              "task.claimed",
+              "run.heartbeat",
+              "run.completed",
+              "run.blocked",
+              "run.failed",
+              "run.expired"
+            ]
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "required": [
+          "runId"
+        ]
+      }
+    }
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "actor": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "human"
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "agent"
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "system"
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "dataValue": {
+      "if": {
+        "type": "object"
+      },
+      "then": {
+        "propertyNames": {
+          "not": {
+            "enum": [
+              "leaseToken",
+              "leaseMs"
+            ]
+          }
+        },
+        "additionalProperties": {
+          "$ref": "#/$defs/dataValue"
+        }
+      },
+      "else": {
+        "if": {
+          "type": "array"
+        },
+        "then": {
+          "items": {
+            "$ref": "#/$defs/dataValue"
+          }
+        }
+      }
+    }
+  }
+}

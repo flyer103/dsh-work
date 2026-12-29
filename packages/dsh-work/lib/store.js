@@ -1,0 +1,265 @@
+import { closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { basename, dirname, join, resolve } from 'node:path'
+import { randomBytes } from 'node:crypto'
+
+export const STATE_VERSION = 1
+export const DEFAULT_FILE_NAME = 'board.json'
+
+const TASK_STATUSES = ['open', 'in_progress', 'review', 'blocked', 'done', 'cancelled']
+const PRIORITIES = ['low', 'normal', 'high', 'urgent']
+const ASSIGNEE_KINDS = ['unassigned', 'agent', 'session', 'human']
+const ACTOR_KINDS = ['human', 'agent', 'system']
+const RUN_STATUSES = ['running', 'completed', 'blocked', 'failed', 'expired', 'cancelled']
+
+function isPlainObject(value) {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false
+  const proto = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
+function clone(value) {
+  return value === undefined ? undefined : structuredClone(value)
+}
+
+function finiteNumber(value, fallback) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback
+}
+
+export function defaultDataDir(env = process.env) {
+  const home = env && typeof env.DSH_HOME === 'string' && env.DSH_HOME.trim().length > 0
+    ? env.DSH_HOME.trim()
+    : join(homedir(), '.dsh')
+  return join(home, 'dsh-work')
+}
+
+export function defaultBoardFile(options = {}) {
+  const env = options.env || process.env
+  const dataDir = options.dataDir && String(options.dataDir).trim().length > 0 ? String(options.dataDir) : defaultDataDir(env)
+  return join(dataDir, options.fileName || DEFAULT_FILE_NAME)
+}
+
+export function emptyState() {
+  return { version: STATE_VERSION, nextSeq: 1, tasks: {}, runs: {}, events: [] }
+}
+
+function normalizeActor(raw, fallback) {
+  if (!isPlainObject(raw) || !ACTOR_KINDS.includes(raw.kind)) return fallback
+  const actor = { kind: raw.kind }
+  if (typeof raw.id === 'string' && raw.id.length > 0) actor.id = raw.id
+  if (typeof raw.name === 'string' && raw.name.length > 0) actor.name = raw.name
+  return actor
+}
+
+function normalizeAssignee(raw) {
+  if (!isPlainObject(raw) || !ASSIGNEE_KINDS.includes(raw.kind)) return { kind: 'unassigned' }
+  if (raw.kind === 'unassigned') return { kind: 'unassigned' }
+  const assignee = { kind: raw.kind }
+  if (typeof raw.id === 'string') assignee.id = raw.id
+  if (typeof raw.name === 'string') assignee.name = raw.name
+  if (assignee.id === undefined && assignee.name === undefined) return { kind: 'unassigned' }
+  return assignee
+}
+
+function normalizeWorkspace(raw) {
+  if (!isPlainObject(raw)) return null
+  const workspace = {}
+  if (typeof raw.workspaceId === 'string') workspace.workspaceId = raw.workspaceId
+  if (typeof raw.cwd === 'string') workspace.cwd = raw.cwd
+  return workspace
+}
+
+function normalizeResult(raw) {
+  if (!isPlainObject(raw)) return null
+  const result = clone(raw)
+  if (!Array.isArray(result.evidence)) result.evidence = []
+  if (!Array.isArray(result.artifacts)) result.artifacts = []
+  if (typeof result.summary !== 'string') result.summary = ''
+  result.completedAt = finiteNumber(result.completedAt, 0)
+  return result
+}
+
+function normalizeTask(id, raw) {
+  const createdAt = finiteNumber(raw.createdAt, finiteNumber(raw.updatedAt, 0))
+  const updatedAt = finiteNumber(raw.updatedAt, createdAt)
+  const blockedBy = Array.isArray(raw.blockedBy) ? raw.blockedBy.filter((entry) => typeof entry === 'string') : []
+  const workspace = normalizeWorkspace(raw.workspace)
+  return {
+    id,
+    title: typeof raw.title === 'string' ? raw.title : '',
+    description: typeof raw.description === 'string' ? raw.description : '',
+    status: TASK_STATUSES.includes(raw.status) ? raw.status : 'open',
+    priority: PRIORITIES.includes(raw.priority) ? raw.priority : 'normal',
+    blockedBy,
+    assignee: normalizeAssignee(raw.assignee),
+    workspace: raw.workspace === null || raw.workspace === undefined ? null : workspace,
+    createdBy: normalizeActor(raw.createdBy, { kind: 'system', id: 'unknown' }),
+    createdAt,
+    updatedAt,
+    revision: typeof raw.revision === 'number' && Number.isInteger(raw.revision) && raw.revision >= 1 ? raw.revision : 1,
+    activeRunId: typeof raw.activeRunId === 'string' && raw.activeRunId.length > 0 ? raw.activeRunId : null,
+    sessionId: typeof raw.sessionId === 'string' && raw.sessionId.length > 0 ? raw.sessionId : null,
+    attempts: typeof raw.attempts === 'number' && Number.isInteger(raw.attempts) && raw.attempts >= 0 ? raw.attempts : 0,
+    result: normalizeResult(raw.result),
+    lastError: typeof raw.lastError === 'string' && raw.lastError.length > 0 ? raw.lastError : null,
+  }
+}
+
+function normalizeRun(id, raw) {
+  const startedAt = finiteNumber(raw.startedAt, 0)
+  const heartbeatAt = finiteNumber(raw.heartbeatAt, startedAt)
+  const run = {
+    id,
+    taskId: typeof raw.taskId === 'string' ? raw.taskId : '',
+    status: RUN_STATUSES.includes(raw.status) ? raw.status : 'failed',
+    actor: normalizeActor(raw.actor, { kind: 'agent', id: 'unknown' }),
+    sessionId: typeof raw.sessionId === 'string' && raw.sessionId.length > 0 ? raw.sessionId : 'unknown',
+    leaseExpiresAt: finiteNumber(raw.leaseExpiresAt, 0),
+    heartbeatAt,
+    startedAt,
+  }
+  if (raw.endedAt !== undefined) run.endedAt = finiteNumber(raw.endedAt, 0)
+  if (typeof raw.summary === 'string') run.summary = raw.summary
+  if (Array.isArray(raw.evidence)) run.evidence = clone(raw.evidence)
+  if (Array.isArray(raw.artifacts)) run.artifacts = clone(raw.artifacts)
+  if (typeof raw.error === 'string') run.error = raw.error
+  if (typeof raw.reason === 'string') run.reason = raw.reason
+  run.leaseToken = typeof raw.leaseToken === 'string' ? raw.leaseToken : ''
+  run.leaseMs = typeof raw.leaseMs === 'number' && Number.isInteger(raw.leaseMs) && raw.leaseMs > 0 ? raw.leaseMs : 300000
+  return run
+}
+
+function normalizeEvent(raw) {
+  const seq = finiteNumber(raw.seq, 0)
+  const event = {
+    id: typeof raw.id === 'string' && raw.id.length > 0 ? raw.id : 'evt_' + seq,
+    seq,
+    type: String(raw.type),
+    taskId: typeof raw.taskId === 'string' ? raw.taskId : '',
+  }
+  if (typeof raw.runId === 'string' && raw.runId.length > 0) event.runId = raw.runId
+  event.actor = normalizeActor(raw.actor, { kind: 'system', id: 'unknown' })
+  event.at = finiteNumber(raw.at, 0)
+  if (isPlainObject(raw.data)) event.data = clone(raw.data)
+  return event
+}
+
+export function normalizeState(raw) {
+  const state = emptyState()
+  if (!isPlainObject(raw)) return state
+  if (isPlainObject(raw.tasks)) {
+    for (const [id, task] of Object.entries(raw.tasks)) {
+      if (id.length > 0 && isPlainObject(task)) state.tasks[id] = normalizeTask(id, task)
+    }
+  }
+  if (isPlainObject(raw.runs)) {
+    for (const [id, run] of Object.entries(raw.runs)) {
+      if (id.length > 0 && isPlainObject(run)) state.runs[id] = normalizeRun(id, run)
+    }
+  }
+  if (Array.isArray(raw.events)) {
+    const events = raw.events
+      .filter((event) => isPlainObject(event) && typeof event.type === 'string' && typeof event.seq === 'number' && Number.isFinite(event.seq) && event.seq >= 1)
+      .map((event) => normalizeEvent(event))
+      .sort((a, b) => a.seq - b.seq)
+    state.events = events
+  }
+  let maxSeq = 0
+  for (const event of state.events) if (event.seq > maxSeq) maxSeq = event.seq
+  const declared = typeof raw.nextSeq === 'number' && Number.isInteger(raw.nextSeq) ? raw.nextSeq : 0
+  state.nextSeq = Math.max(1, maxSeq + 1, declared > maxSeq ? declared : 0)
+  return state
+}
+
+export class FileStore {
+  constructor(options = {}) {
+    const opts = typeof options === 'string' ? { filePath: options } : (options || {})
+    if (typeof opts.filePath === 'string' && opts.filePath.trim().length > 0) {
+      this.filePath = resolve(opts.filePath)
+    } else {
+      const dataDir = typeof opts.dataDir === 'string' && opts.dataDir.trim().length > 0
+        ? opts.dataDir
+        : defaultDataDir(opts.env || process.env)
+      const fileName = typeof opts.fileName === 'string' && opts.fileName.trim().length > 0 ? opts.fileName : DEFAULT_FILE_NAME
+      this.filePath = resolve(join(dataDir, fileName))
+    }
+    this.dataDir = dirname(this.filePath)
+    this.recovery = null
+    this.writes = 0
+  }
+
+  exists() {
+    try {
+      readFileSync(this.filePath)
+      return true
+    } catch (error) {
+      if (error && error.code === 'ENOENT') return false
+      throw error
+    }
+  }
+
+  load() {
+    let raw
+    try {
+      raw = readFileSync(this.filePath, 'utf8')
+    } catch (error) {
+      if (error && error.code === 'ENOENT') return emptyState()
+      throw error
+    }
+    let parsed
+    try {
+      parsed = JSON.parse(raw)
+    } catch (error) {
+      this._recover(raw, 'board state is not valid JSON: ' + (error instanceof Error ? error.message : String(error)))
+      return emptyState()
+    }
+    if (!isPlainObject(parsed)) {
+      this._recover(raw, 'board state is not a JSON object')
+      return emptyState()
+    }
+    return normalizeState(parsed)
+  }
+
+  save(state) {
+    const normalized = normalizeState(state)
+    const serialized = JSON.stringify(normalized)
+    mkdirSync(this.dataDir, { recursive: true })
+    const tempPath = join(this.dataDir, basename(this.filePath) + '.tmp-' + process.pid + '-' + randomBytes(6).toString('hex'))
+    let fd
+    try {
+      fd = openSync(tempPath, 'wx', 0o600)
+      writeFileSync(fd, serialized, 'utf8')
+      try {
+        fsyncSync(fd)
+      } catch {
+      }
+      closeSync(fd)
+      fd = undefined
+      renameSync(tempPath, this.filePath)
+      this.writes += 1
+    } catch (error) {
+      if (fd !== undefined) {
+        try {
+          closeSync(fd)
+        } catch {
+        }
+      }
+      try {
+        rmSync(tempPath, { force: true })
+      } catch {
+      }
+      throw error
+    }
+    return normalized
+  }
+
+  _recover(_raw, reason) {
+    const backupPath = this.filePath + '.corrupt-' + Date.now() + '-' + randomBytes(3).toString('hex')
+    try {
+      renameSync(this.filePath, backupPath)
+      this.recovery = { backupPath, reason }
+    } catch {
+      this.recovery = { backupPath: null, reason }
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "dsh-work",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Open Work Board protocol, conformance suite and reference DSH plugin.",
+  "license": "MIT",
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "check": "node scripts/check.mjs",
+    "test": "node --test",
+    "test:conformance": "node packages/conformance/bin/conformance.js --reference"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

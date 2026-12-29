@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "工作板",
+    "description": "面向 DSH 会话的持久任务看板：明确的运行与租约、会话派发、证据与人工验收。",
+    "detail": "docs/DETAIL.md"
+  }
+}

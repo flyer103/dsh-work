@@ -1,0 +1,67 @@
+{
+  "name": "@flyer103/dsh-work",
+  "version": "0.1.0",
+  "description": "Reference DSH plugin for Work Board Protocol v0.1: a durable board, a session worker lane, leases, evidence and human acceptance.",
+  "type": "module",
+  "license": "MIT",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "lib",
+    "docs",
+    "locale",
+    "icon.svg",
+    "cordis.patch.yml",
+    "dsh.plugin.json",
+    "README.md",
+    "README.zh.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "check": "node --check lib/index.js && node --check lib/store.js && node --check lib/service.js && node --check lib/dispatcher.js && node --check lib/tools.js && node --check lib/client.js"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "inject": [
+        "@deepseek-ai/dsh-client-locale"
+      ],
+      "platform": "web"
+    }
+  },
+  "engines": {
+    "dsh": "^0.4.1-alpha.1",
+    "node": ">=22"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "dsh-plugin",
+    "work-board",
+    "kanban",
+    "agents",
+    "lease"
+  ],
+  "author": {
+    "name": "flyer103",
+    "url": "https://github.com/flyer103"
+  },
+  "homepage": "https://github.com/flyer103/dsh-work#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/flyer103/dsh-work.git"
+  },
+  "bugs": {
+    "url": "https://github.com/flyer103/dsh-work/issues"
+  }
+}

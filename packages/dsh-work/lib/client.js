@@ -26,6 +26,24 @@ window.__ModuleLoader__.load({
       done: [],
       cancelled: [],
     }
+    const FILTERS = ['active', 'completed', 'all']
+    const FILTER_STATUSES = {
+      active: ['open', 'in_progress', 'review', 'blocked'],
+      completed: ['done', 'cancelled'],
+      all: ['open', 'in_progress', 'review', 'blocked', 'done', 'cancelled'],
+    }
+    const FILTER_AFTER_ACTION = {
+      create: 'active',
+      'run-new': 'active',
+      'run-assigned': 'active',
+      'run-session': 'active',
+      start: 'active',
+      assign: null,
+      accept: 'completed',
+      reject: 'active',
+      unblock: 'active',
+      cancel: 'completed',
+    }
 
     const EN = {
       panel: 'Work board',
@@ -33,16 +51,34 @@ window.__ModuleLoader__.load({
       title: 'Work board',
       subtitle: 'Coordinate tasks, sessions, leases, and human acceptance on one board.',
       loading: 'Reading the board…',
+      retry: 'Try again',
+      dismiss: 'Dismiss',
+      filter: {
+        label: 'Task filters',
+        active: 'Active',
+        completed: 'Completed',
+        all: 'All',
+        accessible: '{label}, {count} tasks',
+      },
       empty: {
         title: 'No tasks yet',
-        body: 'Create a task above, then run it in a new session or hand it to an existing session.',
+        body: 'Create a task to get started.',
+        cta: 'New task',
+        active: {
+          title: 'No active tasks',
+          body: 'Everything on the board is completed or cancelled.',
+          cta: 'View completed',
+        },
+        completed: {
+          title: 'No completed tasks yet',
+          body: 'Accepted and cancelled tasks will appear here.',
+          cta: 'View active',
+        },
       },
       error: {
         load: 'Could not read the board',
         unknown: 'Something went wrong.',
       },
-      retry: 'Try again',
-      dismiss: 'Dismiss',
       status: {
         open: 'Open',
         in_progress: 'In progress',
@@ -67,6 +103,8 @@ window.__ModuleLoader__.load({
         assignee: 'Assignee',
         attempts: 'Attempts',
         session: 'Session',
+        selected: 'Selected',
+        accessible: '{title}. {status}. Priority: {priority}',
       },
       assignee: {
         unassigned: 'Unassigned',
@@ -89,6 +127,7 @@ window.__ModuleLoader__.load({
         workspaceNone: 'No workspace',
         create: 'Create task',
         creating: 'Creating…',
+        cancel: 'Cancel',
       },
       detail: {
         title: 'Task details',
@@ -108,6 +147,8 @@ window.__ModuleLoader__.load({
         copy: 'Copy',
         copied: 'Copied',
         copyFailed: 'Copy failed',
+        copySession: 'Copy session id',
+        copiedLabel: 'Session id copied',
         lastError: 'Last error',
         run: 'Run',
         noRun: 'No runs yet.',
@@ -119,6 +160,7 @@ window.__ModuleLoader__.load({
         started: 'Started',
         ended: 'Ended',
         leaseExpires: 'Lease expires',
+        attempts: 'Attempts',
         runs: 'Run history',
         result: 'Result',
         noResult: 'No result yet.',
@@ -134,6 +176,8 @@ window.__ModuleLoader__.load({
         events: 'Events',
         noEvents: 'No events yet.',
         eventsMore: 'Showing the latest {shown} of {total} events.',
+        activity: 'Activity',
+        activitySummary: 'Activity, {count} events',
         noActions: 'No actions are available in this state.',
       },
       run: {
@@ -163,21 +207,35 @@ window.__ModuleLoader__.load({
       },
       actions: {
         heading: 'Actions',
+        more: 'More actions',
       },
       action: {
         newSession: 'Run in new session',
-        sessionInputLabel: 'Existing session id (optional)',
+        assignedSession: 'Run in assigned session',
+        runExistingOpen: 'Run in existing session…',
+        sessionInputLabel: 'Existing session id',
         sessionInputPlaceholder: 'session-…',
+        sessionHint: 'Use a DSH Session ID for an existing session.',
         runInSession: 'Run in session',
+        assignOpen: 'Assign…',
+        assignHint: 'Assigning does not start the task; use Run or let the assigned session claim it.',
         assignKindLabel: 'Assignee kind',
         assigneeIdLabel: 'Agent or session id',
         assigneeIdPlaceholder: 'agent or session id',
+        assigneeIdHint: 'Enter the DSH Session ID of the agent or session.',
         assign: 'Assign',
+        assignedHumanNote: 'Assigned to a human. Reassign or choose Unassigned to run it in a session.',
         accept: 'Accept',
+        rejectOpen: 'Reject…',
         reject: 'Reject',
+        rejectTask: 'Reject task',
         rejectReasonLabel: 'Rejection reason (optional)',
         rejectReasonPlaceholder: 'What needs to change?',
         unblock: 'Unblock',
+        cancelOpen: 'Cancel task…',
+        cancelConfirmTitle: 'Cancel this task?',
+        cancelConfirmBody: 'This stops any active run and moves the task to Cancelled. This cannot be undone.',
+        cancelKeep: 'Keep task',
         cancel: 'Cancel task',
         working: 'Working…',
         needSession: 'Enter an existing session id first.',
@@ -199,16 +257,34 @@ window.__ModuleLoader__.load({
       title: '工作板',
       subtitle: '在一块看板上协调任务、会话、租约与人工验收。',
       loading: '正在读取看板…',
+      retry: '重试',
+      dismiss: '关闭',
+      filter: {
+        label: '任务筛选',
+        active: '进行中',
+        completed: '已完成',
+        all: '全部',
+        accessible: '{label}，{count} 个任务',
+      },
       empty: {
         title: '还没有任务',
-        body: '在上方创建一个任务，然后在新的会话中运行，或交给已有会话处理。',
+        body: '创建一个任务开始使用。',
+        cta: '新建任务',
+        active: {
+          title: '没有待处理任务',
+          body: '看板上的任务都已验收或取消。',
+          cta: '查看已完成',
+        },
+        completed: {
+          title: '还没有已完成任务',
+          body: '验收通过和已取消的任务会出现在这里。',
+          cta: '查看待处理',
+        },
       },
       error: {
         load: '无法读取看板',
         unknown: '出了点问题。',
       },
-      retry: '重试',
-      dismiss: '关闭',
       status: {
         open: '待领取',
         in_progress: '进行中',
@@ -233,6 +309,8 @@ window.__ModuleLoader__.load({
         assignee: '负责人',
         attempts: '尝试次数',
         session: '会话',
+        selected: '已选中',
+        accessible: '{title}。{status}。优先级：{priority}',
       },
       assignee: {
         unassigned: '未分配',
@@ -255,6 +333,7 @@ window.__ModuleLoader__.load({
         workspaceNone: '不指定工作区',
         create: '创建任务',
         creating: '创建中…',
+        cancel: '取消',
       },
       detail: {
         title: '任务详情',
@@ -274,6 +353,8 @@ window.__ModuleLoader__.load({
         copy: '复制',
         copied: '已复制',
         copyFailed: '复制失败',
+        copySession: '复制会话 ID',
+        copiedLabel: '已复制会话 ID',
         lastError: '最近错误',
         run: '运行',
         noRun: '还没有运行记录。',
@@ -285,6 +366,7 @@ window.__ModuleLoader__.load({
         started: '开始时间',
         ended: '结束时间',
         leaseExpires: '租约到期',
+        attempts: '尝试次数',
         runs: '运行历史',
         result: '结果',
         noResult: '还没有结果。',
@@ -300,6 +382,8 @@ window.__ModuleLoader__.load({
         events: '事件',
         noEvents: '暂无事件。',
         eventsMore: '仅显示最近 {shown} / {total} 条事件。',
+        activity: '活动记录',
+        activitySummary: '活动记录，{count} 条事件',
         noActions: '当前状态没有可执行的操作。',
       },
       run: {
@@ -329,21 +413,35 @@ window.__ModuleLoader__.load({
       },
       actions: {
         heading: '操作',
+        more: '更多操作',
       },
       action: {
         newSession: '在新会话中运行',
-        sessionInputLabel: '已有会话 ID（可选）',
+        assignedSession: '在已分配的会话中运行',
+        runExistingOpen: '在已有会话中运行…',
+        sessionInputLabel: '已有会话 ID',
         sessionInputPlaceholder: 'session-…',
+        sessionHint: '请填写已有会话的 DSH 会话 ID。',
         runInSession: '在会话中运行',
+        assignOpen: '分配…',
+        assignHint: '分配不会启动任务；请使用“运行”，或让已分配的会话自行领取。',
         assignKindLabel: '负责人类型',
         assigneeIdLabel: '智能体或会话 ID',
         assigneeIdPlaceholder: '智能体或会话 ID',
+        assigneeIdHint: '请填写智能体或会话的 DSH 会话 ID。',
         assign: '分配',
+        assignedHumanNote: '已分配给人工。请重新分配或选择“未分配”，才能在会话中运行。',
         accept: '验收通过',
+        rejectOpen: '驳回…',
         reject: '驳回',
+        rejectTask: '驳回任务',
         rejectReasonLabel: '驳回原因（可选）',
         rejectReasonPlaceholder: '需要修改什么？',
         unblock: '解除阻塞',
+        cancelOpen: '取消任务…',
+        cancelConfirmTitle: '取消这个任务？',
+        cancelConfirmBody: '这会停止当前运行并把任务移到“已取消”，且无法撤销。',
+        cancelKeep: '保留任务',
         cancel: '取消任务',
         working: '处理中…',
         needSession: '请先填写已有会话 ID。',
@@ -374,141 +472,193 @@ window.__ModuleLoader__.load({
     const ZH_DICT = flattenDict(ZH)
 
     const CSS = `
-      .dw-root { box-sizing: border-box; height: 100%; min-height: 0; overflow: auto; padding: 24px clamp(16px, 3.5vw, 40px) 64px; color: var(--dsw-alias-label-primary, #20242a); background: var(--dsw-alias-bg-base, transparent); }
+      .dw-root { position: relative; box-sizing: border-box; height: 100%; min-height: 0; overflow: hidden; color: var(--dsw-alias-label-primary, #20242a); background: var(--dsw-alias-bg-base, transparent); }
       .dw-root *, .dw-root *::before, .dw-root *::after { box-sizing: border-box; }
-      .dw-page { max-width: 1500px; margin: 0 auto; }
-      .dw-header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 28px; margin-bottom: 20px; }
-      .dw-header-main { min-width: 0; }
-      .dw-eyebrow { margin: 0 0 6px; color: var(--dsw-alias-brand-primary, #4b63d8); font-size: 11.5px; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; }
-      .dw-title { margin: 0; font-size: clamp(22px, 2.4vw, 28px); font-weight: 650; line-height: 1.2; letter-spacing: -.01em; }
-      .dw-subtitle { margin: 8px 0 0; color: var(--dsw-alias-label-secondary, #68707c); font-size: 13.5px; line-height: 1.6; }
-      .dw-stats { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-      .dw-stat { display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; color: var(--dsw-alias-label-secondary, #68707c); background: var(--dsw-alias-bg-layer-1, #fff); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.22)); border-radius: 999px; font-size: 11.5px; line-height: 1.4; white-space: nowrap; }
-      .dw-stat--total { background: color-mix(in srgb, var(--dsw-alias-brand-primary, #4b63d8) 9%, transparent); border-color: transparent; color: var(--dsw-alias-label-primary, #20242a); }
-      .dw-stat-value { font-weight: 650; font-variant-numeric: tabular-nums; }
-      .dw-lane-dot { display: inline-block; width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--dsw-alias-label-tertiary, #8a919c); }
-      .dw-lane-dot--open { background: var(--dsw-alias-brand-primary, #4b63d8); }
-      .dw-lane-dot--in_progress { background: var(--dsw-alias-state-warning-primary, #b7791f); }
-      .dw-lane-dot--review { background: #7a58c9; }
-      .dw-lane-dot--blocked { background: var(--dsw-alias-state-error-primary, #c83c3c); }
-      .dw-lane-dot--done { background: var(--dsw-alias-state-success-primary, #29805d); }
-      .dw-lane-dot--cancelled { background: var(--dsw-alias-label-tertiary, #8a919c); }
-      .dw-alert { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin: 0 0 14px; padding: 10px 12px; color: var(--dsw-alias-state-error-primary, #c83c3c); background: var(--dsw-alias-state-error-secondary, rgba(200,60,60,.08)); border: 1px solid var(--dsw-alias-state-error-tertiary, rgba(200,60,60,.25)); border-radius: 10px; font-size: 13px; line-height: 1.55; }
-      .dw-alert--banner { position: sticky; top: 0; z-index: 3; box-shadow: 0 4px 16px rgba(0,0,0,.08); }
+      .dw-sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+      .dw-page { display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0; max-width: 1500px; margin: 0 auto; padding: clamp(1rem, 2.5vw, 2rem); gap: 1rem; }
+      .dw-header { display: flex; flex: none; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1rem 1.5rem; }
+      .dw-header-main { flex: 1 1 16rem; min-width: 0; }
+      .dw-eyebrow { margin: 0 0 .375rem; color: var(--dsw-alias-brand-primary, #4b63d8); font-size: .6875rem; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; }
+      .dw-title { margin: 0; font-size: 1.75rem; font-weight: 600; line-height: 1.2; letter-spacing: -.01em; overflow-wrap: anywhere; }
+      .dw-subtitle { margin: .5rem 0 0; color: var(--dsw-alias-label-secondary, #68707c); font-size: .875rem; line-height: 1.5; }
+      .dw-header-actions { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: .5rem; }
+      .dw-toolbar { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: .75rem; min-width: 0; }
+      .dw-filter { display: inline-flex; align-items: center; gap: .25rem; max-width: 100%; padding: .25rem; overflow-x: auto; background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.08)); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.2)); border-radius: .75rem; }
+      .dw-filter-button { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: .375rem; min-height: 2rem; padding: .375rem .75rem; color: var(--dsw-alias-label-secondary, #68707c); background: transparent; border: 1px solid transparent; border-radius: .5625rem; font: inherit; font-size: .8125rem; line-height: 1.4; white-space: nowrap; cursor: pointer; transition: background-color .15s ease, color .15s ease, border-color .15s ease; }
+      .dw-filter-button:hover { color: var(--dsw-alias-label-primary, #20242a); background: var(--dsw-alias-interactive-bg-hover, rgba(127,135,148,.1)); }
+      .dw-filter-button[aria-pressed="true"] { color: var(--dsw-alias-label-primary, #20242a); background: var(--dsw-alias-bg-layer-1, #fff); border-color: var(--dsw-alias-border-l2, rgba(127,135,148,.3)); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+      .dw-filter-label { overflow: hidden; text-overflow: ellipsis; }
+      .dw-filter-count { color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .75rem; font-variant-numeric: tabular-nums; }
+      .dw-alert { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; margin: 0 0 .75rem; padding: .625rem .75rem; color: var(--dsw-alias-state-error-primary, #c83c3c); background: var(--dsw-alias-state-error-secondary, rgba(200,60,60,.08)); border: 1px solid var(--dsw-alias-state-error-tertiary, rgba(200,60,60,.25)); border-radius: .625rem; font-size: .8125rem; line-height: 1.55; }
+      .dw-alert--banner { flex: none; position: sticky; top: 0; z-index: 3; box-shadow: 0 4px 16px rgba(0,0,0,.08); }
       .dw-alert-text { min-width: 0; overflow-wrap: anywhere; }
-      .dw-alert-actions { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 6px; }
-      .dw-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 13px; color: var(--dsw-alias-label-primary, #20242a); background: var(--dsw-alias-bg-layer-1, #fff); border: 1px solid var(--dsw-alias-border-l2, rgba(127,135,148,.3)); border-radius: 9px; font: inherit; font-size: 13px; line-height: 1.5; cursor: pointer; text-decoration: none; white-space: nowrap; }
+      .dw-alert-actions { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: .375rem; }
+      .dw-button { display: inline-flex; align-items: center; justify-content: center; gap: .375rem; min-height: 2rem; padding: .4375rem .8125rem; color: var(--dsw-alias-label-primary, #20242a); background: var(--dsw-alias-bg-layer-1, #fff); border: 1px solid var(--dsw-alias-border-l2, rgba(127,135,148,.3)); border-radius: .5625rem; font: inherit; font-size: .8125rem; line-height: 1.5; cursor: pointer; text-decoration: none; white-space: nowrap; transition: background-color .15s ease, border-color .15s ease, color .15s ease; }
       .dw-button:hover { background: var(--dsw-alias-interactive-bg-hover, rgba(127,135,148,.1)); }
       .dw-button:disabled { opacity: .55; cursor: default; }
       .dw-button:disabled:hover { background: var(--dsw-alias-bg-layer-1, #fff); }
-      .dw-button--primary { color: var(--dsw-alias-label-primary-inverted, #fff); background: var(--dsw-alias-button-primary-fill, #405bcf); border-color: transparent; }
+      .dw-button--primary { color: var(--dsw-alias-label-primary-inverted, #fff); background: var(--dsw-alias-button-primary-fill, #405bcf); border-color: transparent; font-weight: 600; }
       .dw-button--primary:hover { background: var(--dsw-alias-button-primary-hover, #3149b8); }
       .dw-button--primary:disabled:hover { background: var(--dsw-alias-button-primary-fill, #405bcf); }
       .dw-button--danger { color: var(--dsw-alias-state-error-primary, #c83c3c); border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary, #c83c3c) 35%, transparent); background: transparent; }
       .dw-button--danger:hover { background: var(--dsw-alias-state-error-secondary, rgba(200,60,60,.08)); }
       .dw-button--danger:disabled:hover { background: transparent; }
-      .dw-button--quiet { padding-inline: 7px; border-color: transparent; background: transparent; color: var(--dsw-alias-label-secondary, #68707c); }
+      .dw-button--quiet { padding-inline: .5rem; border-color: transparent; background: transparent; color: var(--dsw-alias-label-secondary, #68707c); }
       .dw-button--quiet:hover { color: var(--dsw-alias-label-primary, #20242a); background: var(--dsw-alias-interactive-bg-hover, rgba(127,135,148,.1)); }
-      .dw-button--small { padding: 4px 9px; font-size: 12px; border-radius: 7px; }
-      .dw-icon-button { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 28px; height: 28px; padding: 0; color: var(--dsw-alias-label-tertiary, #8a919c); background: transparent; border: 0; border-radius: 8px; font: inherit; font-size: 18px; line-height: 1; cursor: pointer; }
+      .dw-button--quiet:disabled:hover { background: transparent; }
+      .dw-button--small { min-height: 1.75rem; padding: .25rem .5625rem; font-size: .75rem; border-radius: .4375rem; }
+      .dw-button--sheet { min-height: 2.25rem; padding: .5rem 1rem; }
+      .dw-button--new { min-height: 2.25rem; padding: .5rem 1rem; }
+      .dw-icon-button { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 2rem; min-height: 2rem; padding: 0; color: var(--dsw-alias-label-tertiary, #8a919c); background: transparent; border: 0; border-radius: .5rem; font: inherit; font-size: 1.125rem; line-height: 1; cursor: pointer; }
       .dw-icon-button:hover { color: var(--dsw-alias-label-primary, #20242a); background: var(--dsw-alias-interactive-bg-hover, rgba(127,135,148,.1)); }
-      .dw-button:focus-visible, .dw-icon-button:focus-visible, .dw-input:focus-visible, .dw-select:focus-visible, .dw-textarea:focus-visible, .dw-card:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary, #4b63d8); outline-offset: 2px; }
-      .dw-form { margin-bottom: 18px; padding: 16px 18px 18px; background: var(--dsw-alias-bg-layer-1, #fff); border: 1px solid var(--dsw-alias-border-l2, rgba(127,135,148,.3)); border-radius: 14px; }
-      .dw-form-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
-      .dw-form-title { margin: 0; font-size: 14px; font-weight: 620; line-height: 1.4; }
-      .dw-form-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(120px, 1fr) minmax(150px, 1fr); gap: 10px 12px; margin-bottom: 10px; }
-      .dw-form > .dw-field { margin-bottom: 10px; }
-      .dw-field { display: flex; flex-direction: column; min-width: 0; gap: 5px; }
-      .dw-label { color: var(--dsw-alias-label-secondary, #68707c); font-size: 12px; line-height: 1.4; }
-      .dw-input, .dw-select, .dw-textarea { width: 100%; padding: 8px 10px; color: var(--dsw-alias-label-primary, #20242a); background: var(--dsw-alias-bg-base, transparent); border: 1px solid var(--dsw-alias-border-l2, rgba(127,135,148,.32)); border-radius: 8px; font: inherit; font-size: 13.5px; line-height: 1.5; }
-      .dw-textarea { min-height: 68px; resize: vertical; }
+      .dw-button:focus-visible, .dw-icon-button:focus-visible, .dw-filter-button:focus-visible, .dw-input:focus-visible, .dw-select:focus-visible, .dw-textarea:focus-visible, .dw-card:focus-visible, .dw-activity-summary:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary, #4b63d8); outline-offset: 2px; }
+      .dw-field { display: flex; flex-direction: column; min-width: 0; gap: .3125rem; }
+      .dw-label { color: var(--dsw-alias-label-secondary, #68707c); font-size: .75rem; line-height: 1.4; }
+      .dw-input, .dw-select, .dw-textarea { width: 100%; padding: .5rem .625rem; color: var(--dsw-alias-label-primary, #20242a); background: var(--dsw-alias-bg-base, transparent); border: 1px solid var(--dsw-alias-border-l2, rgba(127,135,148,.32)); border-radius: .5rem; font: inherit; font-size: .875rem; line-height: 1.5; }
+      .dw-textarea { min-height: 4.5rem; resize: vertical; }
       .dw-select { appearance: auto; }
-      .dw-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; overflow-wrap: anywhere; }
-      .dw-form-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 8px; }
-      .dw-loading { padding: 36px 0; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: 13.5px; text-align: center; }
-      .dw-error-panel { padding: 24px; text-align: center; background: var(--dsw-alias-bg-layer-1, #fff); border: 1px solid var(--dsw-alias-state-error-tertiary, rgba(200,60,60,.25)); border-radius: 14px; }
-      .dw-error-title { margin: 0; font-size: 16px; font-weight: 620; }
-      .dw-error-text { margin: 8px auto 16px; max-width: 560px; color: var(--dsw-alias-label-secondary, #68707c); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+      .dw-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .75rem; overflow-wrap: anywhere; }
+      .dw-form-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .75rem; }
+      .dw-form-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: .5rem; }
+      .dw-loading { padding: 2.25rem 0; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .875rem; text-align: center; }
+      .dw-error-panel { padding: 1.5rem; text-align: center; background: var(--dsw-alias-bg-layer-1, #fff); border: 1px solid var(--dsw-alias-state-error-tertiary, rgba(200,60,60,.25)); border-radius: .875rem; }
+      .dw-error-title { margin: 0; font-size: 1rem; font-weight: 600; }
+      .dw-error-text { margin: .5rem auto 1rem; max-width: 35rem; color: var(--dsw-alias-label-secondary, #68707c); font-size: .8125rem; line-height: 1.6; overflow-wrap: anywhere; }
       .dw-error-panel .dw-form-actions { justify-content: center; }
-      .dw-empty { margin-bottom: 14px; padding: 22px 24px; text-align: center; background: var(--dsw-alias-bg-layer-1, #fff); border: 1px dashed var(--dsw-alias-border-l2, rgba(127,135,148,.32)); border-radius: 14px; }
-      .dw-empty-title { margin: 0; font-size: 15px; font-weight: 620; }
-      .dw-empty-body { max-width: 560px; margin: 7px auto 0; color: var(--dsw-alias-label-secondary, #68707c); font-size: 13px; line-height: 1.6; }
-      .dw-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
-      .dw-body--detail { grid-template-columns: minmax(0, 1fr) minmax(320px, 420px); }
-      .dw-lanes { display: grid; grid-template-columns: repeat(auto-fill, minmax(224px, 1fr)); gap: 12px; align-items: start; }
-      .dw-lane { min-width: 0; padding: 10px; background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.06)); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.2)); border-radius: 13px; }
-      .dw-lane-head { display: flex; align-items: center; gap: 7px; padding: 2px 2px 9px; }
-      .dw-lane-title { margin: 0; font-size: 12.5px; font-weight: 620; line-height: 1.4; }
-      .dw-lane-count { margin-left: auto; min-width: 20px; padding: 1px 6px; color: var(--dsw-alias-label-secondary, #68707c); background: var(--dsw-alias-bg-layer-1, #fff); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.18)); border-radius: 999px; font-size: 11px; line-height: 1.5; text-align: center; font-variant-numeric: tabular-nums; }
-      .dw-lane-cards { display: flex; flex-direction: column; gap: 8px; }
-      .dw-lane-empty { margin: 0; padding: 12px 8px; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: 12px; line-height: 1.5; text-align: center; }
-      .dw-card { display: flex; flex-direction: column; align-items: stretch; gap: 6px; width: 100%; padding: 10px 11px; color: var(--dsw-alias-label-primary, #20242a); background: var(--dsw-alias-bg-layer-1, #fff); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.22)); border-radius: 10px; font: inherit; text-align: left; cursor: pointer; }
+      .dw-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .5rem; flex: 1 1 auto; min-height: 12rem; padding: 2rem 1.5rem; text-align: center; background: var(--dsw-alias-bg-layer-1, #fff); border: 1px dashed var(--dsw-alias-border-l2, rgba(127,135,148,.32)); border-radius: .875rem; }
+      .dw-empty-title { margin: 0; font-size: .9375rem; font-weight: 600; }
+      .dw-empty-body { max-width: 35rem; margin: 0; color: var(--dsw-alias-label-secondary, #68707c); font-size: .875rem; line-height: 1.6; }
+      .dw-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; margin-top: .5rem; }
+      .dw-body { display: grid; flex: 1 1 auto; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); gap: 1rem; align-items: stretch; min-width: 0; min-height: 0; }
+      .dw-body--detail { grid-template-columns: minmax(0, 1fr) 23.75rem; }
+      .dw-board { min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; padding-bottom: .25rem; }
+      .dw-lanes { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(15.5rem, 1fr); gap: 1rem; align-items: start; min-width: 0; overflow-x: auto; padding-bottom: .5rem; }
+      .dw-lane { min-width: 0; padding: .75rem; background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.06)); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.2)); border-radius: .8125rem; }
+      .dw-lane-head { display: flex; align-items: center; gap: .4375rem; padding: .125rem .125rem .5625rem; }
+      .dw-lane-dot { display: inline-block; width: .4375rem; height: .4375rem; flex: none; border-radius: 50%; background: var(--dsw-alias-label-tertiary, #8a919c); }
+      .dw-lane-dot--open { background: var(--dsw-alias-brand-primary, #4b63d8); }
+      .dw-lane-dot--in_progress { background: var(--dsw-alias-state-warning-primary, #b7791f); }
+      .dw-lane-dot--review { background: var(--dsw-alias-brand-primary, #4b63d8); }
+      .dw-lane-dot--blocked { background: var(--dsw-alias-state-error-primary, #c83c3c); }
+      .dw-lane-dot--done { background: var(--dsw-alias-state-success-primary, #29805d); }
+      .dw-lane-dot--cancelled { background: var(--dsw-alias-label-tertiary, #8a919c); }
+      .dw-lane-title { margin: 0; font-size: .78125rem; font-weight: 600; line-height: 1.4; }
+      .dw-lane-count { margin-left: auto; min-width: 1.25rem; padding: .0625rem .375rem; color: var(--dsw-alias-label-secondary, #68707c); background: var(--dsw-alias-bg-layer-1, #fff); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.18)); border-radius: 999px; font-size: .6875rem; line-height: 1.5; text-align: center; font-variant-numeric: tabular-nums; }
+      .dw-lane-cards { display: flex; flex-direction: column; gap: .5rem; }
+      .dw-lane-empty { margin: 0; padding: .75rem .5rem; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .75rem; line-height: 1.5; text-align: center; }
+      .dw-card { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: .5rem; width: 100%; min-height: 2rem; padding: .75rem .875rem; color: var(--dsw-alias-label-primary, #20242a); background: var(--dsw-alias-bg-layer-1, #fff); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.22)); border-radius: .625rem; font: inherit; text-align: left; cursor: pointer; transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease; }
       .dw-card:hover { border-color: var(--dsw-alias-border-l2, rgba(127,135,148,.36)); background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.04)); }
-      .dw-card--selected { border-color: var(--dsw-alias-brand-primary, #4b63d8); box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-brand-primary, #4b63d8) 18%, transparent); }
-      .dw-card-title { font-size: 13px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
-      .dw-card-row { display: flex; align-items: center; gap: 6px; }
-      .dw-card-meta { display: flex; flex-direction: column; gap: 2px; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: 11px; line-height: 1.45; }
+      .dw-card--selected { border-color: var(--dsw-alias-brand-primary, #4b63d8); background: color-mix(in srgb, var(--dsw-alias-brand-primary, #4b63d8) 5%, var(--dsw-alias-bg-layer-1, #fff)); box-shadow: inset .1875rem 0 0 var(--dsw-alias-brand-primary, #4b63d8), 0 0 0 1px color-mix(in srgb, var(--dsw-alias-brand-primary, #4b63d8) 24%, transparent); }
+      .dw-card-title { font-size: .9375rem; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
+      .dw-card-row { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; }
+      .dw-card-meta { display: flex; flex-direction: column; gap: .125rem; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .75rem; line-height: 1.45; }
       .dw-card-meta-item { overflow-wrap: anywhere; }
-      .dw-priority { display: inline-flex; align-items: center; align-self: flex-start; padding: 1px 7px; border: 1px solid transparent; border-radius: 999px; font-size: 10.5px; font-weight: 600; line-height: 1.6; white-space: nowrap; }
+      .dw-card-flag { color: var(--dsw-alias-brand-primary, #4b63d8); font-size: .6875rem; font-weight: 600; line-height: 1.4; }
+      .dw-priority { display: inline-flex; align-items: center; align-self: flex-start; padding: .0625rem .4375rem; border: 1px solid transparent; border-radius: 999px; font-size: .6875rem; font-weight: 600; line-height: 1.6; white-space: nowrap; }
       .dw-priority--low { color: var(--dsw-alias-label-tertiary, #8a919c); background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.12)); }
       .dw-priority--normal { color: var(--dsw-alias-label-secondary, #68707c); background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.12)); border-color: var(--dsw-alias-border-l1, rgba(127,135,148,.18)); }
       .dw-priority--high { color: var(--dsw-alias-state-warning-primary, #a15c00); background: color-mix(in srgb, var(--dsw-alias-state-warning-primary, #a15c00) 12%, transparent); }
       .dw-priority--urgent { color: var(--dsw-alias-state-error-primary, #c83c3c); background: color-mix(in srgb, var(--dsw-alias-state-error-primary, #c83c3c) 12%, transparent); }
-      .dw-detail { position: sticky; top: 12px; max-height: calc(100vh - 48px); overflow: auto; min-width: 0; padding: 16px 18px 20px; background: var(--dsw-alias-bg-layer-1, #fff); border: 1px solid var(--dsw-alias-border-l2, rgba(127,135,148,.3)); border-radius: 14px; }
-      .dw-detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-      .dw-detail-head-main { min-width: 0; }
-      .dw-detail-title { margin: 0; font-size: 17px; font-weight: 620; line-height: 1.4; overflow-wrap: anywhere; }
-      .dw-detail-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 9px; }
-      .dw-status { display: inline-flex; align-items: center; padding: 2px 9px; color: var(--dsw-alias-label-secondary, #68707c); background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.1)); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.2)); border-radius: 999px; font-size: 11.5px; font-weight: 600; line-height: 1.5; white-space: nowrap; }
-      .dw-section { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.16)); }
-      .dw-section-title { margin: 0 0 8px; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: 11px; font-weight: 650; letter-spacing: .07em; text-transform: uppercase; line-height: 1.4; }
-      .dw-muted { margin: 0; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: 12.5px; line-height: 1.55; }
-      .dw-hint { margin: 0 0 6px; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: 11px; line-height: 1.5; }
-      .dw-facts { display: flex; flex-direction: column; gap: 5px; margin-top: 12px; }
-      .dw-fact { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 12px; line-height: 1.5; }
-      .dw-fact-label { flex: none; min-width: 78px; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: 11.5px; }
+      .dw-scrim { display: none; }
+      .dw-detail { display: flex; flex-direction: column; min-width: 0; min-height: 0; max-height: 100%; overflow: hidden; background: var(--dsw-alias-bg-layer-1, #fff); border: 1px solid var(--dsw-alias-border-l2, rgba(127,135,148,.3)); border-radius: .875rem; }
+      .dw-detail-head { flex: none; position: sticky; top: 0; z-index: 2; padding: 1rem 1.375rem .875rem; background: var(--dsw-alias-bg-layer-1, #fff); border-bottom: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.16)); }
+      .dw-detail-head-top { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; }
+      .dw-detail-head-main { flex: 1 1 auto; min-width: 0; }
+      .dw-detail-title { margin: .5rem 0 0; font-size: 1.125rem; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+      .dw-detail-idline { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem .75rem; margin-top: .5rem; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .75rem; line-height: 1.45; }
+      .dw-detail-badges { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; min-width: 0; }
+      .dw-detail-actions { flex: none; position: sticky; top: 0; z-index: 1; padding: 1rem 1.375rem; background: var(--dsw-alias-bg-layer-1, #fff); border-bottom: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.16)); }
+      .dw-detail-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: .875rem 1.375rem 1.375rem; }
+      .dw-status { display: inline-flex; align-items: center; padding: .125rem .5625rem; color: var(--dsw-alias-label-secondary, #68707c); background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.1)); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.2)); border-radius: 999px; font-size: .71875rem; font-weight: 600; line-height: 1.5; white-space: nowrap; }
+      .dw-section { margin-top: .875rem; padding-top: .75rem; border-top: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.16)); }
+      .dw-detail-scroll > .dw-section:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+      .dw-section-title { margin: 0 0 .5rem; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .6875rem; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; line-height: 1.4; }
+      .dw-muted { margin: 0; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .8125rem; line-height: 1.55; }
+      .dw-hint { margin: 0 0 .375rem; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .75rem; line-height: 1.5; overflow-wrap: anywhere; }
+      .dw-detail-minilabel { color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .75rem; font-weight: 600; line-height: 1.45; }
+      .dw-facts { display: flex; flex-direction: column; gap: .3125rem; margin-top: .75rem; }
+      .dw-fact { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .5rem; font-size: .8125rem; line-height: 1.5; }
+      .dw-fact-label { flex: none; min-width: 5rem; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .75rem; }
       .dw-fact-value { min-width: 0; overflow-wrap: anywhere; color: var(--dsw-alias-label-primary, #20242a); }
-      .dw-description { margin: 0; color: var(--dsw-alias-label-primary, #20242a); font-size: 13px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
-      .dw-error-note { margin: 8px 0 0; padding: 8px 10px; color: var(--dsw-alias-state-error-primary, #c83c3c); background: var(--dsw-alias-state-error-secondary, rgba(200,60,60,.08)); border-radius: 8px; font-size: 12.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
-      .dw-session-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-      .dw-session-id { flex: 1 1 140px; min-width: 0; padding: 5px 8px; background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.08)); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.18)); border-radius: 7px; overflow-wrap: anywhere; }
+      .dw-description { margin: 0; color: var(--dsw-alias-label-primary, #20242a); font-size: .875rem; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .dw-error-note { margin: .5rem 0 0; padding: .5rem .625rem; color: var(--dsw-alias-state-error-primary, #c83c3c); background: var(--dsw-alias-state-error-secondary, rgba(200,60,60,.08)); border-radius: .5rem; font-size: .8125rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .dw-session-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .375rem; }
+      .dw-session-id { flex: 1 1 9rem; min-width: 0; padding: .3125rem .5rem; background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.08)); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.18)); border-radius: .4375rem; overflow-wrap: anywhere; }
+      .dw-copy-control { display: inline-flex; flex: none; align-items: center; gap: .375rem; }
       .dw-action-group { margin-top: 0; padding-top: 0; border-top: 0; }
-      .dw-action-group + .dw-action-group { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--dsw-alias-border-l1, rgba(127,135,148,.18)); }
-      .dw-action-group .dw-field + .dw-field { margin-top: 8px; }
-      .dw-action-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 9px; }
-      .dw-action-group > .dw-action-row:first-child { margin-top: 0; }
-      .dw-inline-error { margin: 0 0 8px; color: var(--dsw-alias-state-error-primary, #c83c3c); font-size: 12px; line-height: 1.5; }
-      .dw-notice { margin: 0 0 8px; color: var(--dsw-alias-state-success-primary, #29805d); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
-      .dw-run-list, .dw-event-list, .dw-list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
-      .dw-run { padding: 8px 9px; background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.06)); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.16)); border-radius: 9px; }
-      .dw-run--active { border-color: color-mix(in srgb, var(--dsw-alias-brand-primary, #4b63d8) 45%, transparent); }
-      .dw-run-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
-      .dw-run-id { color: var(--dsw-alias-label-primary, #20242a); overflow-wrap: anywhere; }
-      .dw-run-status { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px; background: var(--dsw-alias-bg-layer-1, #fff); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.18)); color: var(--dsw-alias-label-secondary, #68707c); font-size: 10.5px; font-weight: 600; line-height: 1.55; white-space: nowrap; }
+      .dw-action-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .625rem; }
+      .dw-detail-actions > .dw-action-row:first-child, .dw-detail-actions > .dw-active-run + .dw-action-row { margin-top: 0; }
+      .dw-active-run { margin: .5rem 0 .75rem; padding: .625rem .75rem; background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.06)); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.18)); border-radius: .625rem; }
+      .dw-active-run-head { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem .625rem; }
+      .dw-action-panel { margin-top: .75rem; padding: .75rem; background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.06)); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.18)); border-radius: .625rem; }
+      .dw-action-panel .dw-field + .dw-field { margin-top: .5rem; }
+      .dw-action-panel > .dw-hint:first-child { margin: 0 0 .5rem; }
+      .dw-action-panel .dw-hint { margin: .375rem 0 0; }
+      .dw-detail-actions > .dw-hint { margin: .5rem 0 0; }
+      .dw-action-panel--confirm .dw-action-row { margin-top: .625rem; }
+      .dw-confirm-title { margin: 0 0 .25rem; font-size: .875rem; font-weight: 600; line-height: 1.45; }
+      .dw-more-list { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .5rem; padding: .5rem; background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.06)); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.18)); border-radius: .625rem; }
+      .dw-inline-error { margin: 0 0 .5rem; color: var(--dsw-alias-state-error-primary, #c83c3c); font-size: .75rem; line-height: 1.5; }
+      .dw-notice { margin: .5rem 0 0; color: var(--dsw-alias-state-success-primary, #29805d); font-size: .75rem; line-height: 1.5; overflow-wrap: anywhere; }
+      .dw-run-status { display: inline-flex; align-items: center; padding: .0625rem .4375rem; border-radius: 999px; background: var(--dsw-alias-bg-layer-1, #fff); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.18)); color: var(--dsw-alias-label-secondary, #68707c); font-size: .6875rem; font-weight: 600; line-height: 1.55; white-space: nowrap; }
       .dw-run-status--running { color: var(--dsw-alias-state-warning-primary, #a15c00); }
       .dw-run-status--completed { color: var(--dsw-alias-state-success-primary, #29805d); }
       .dw-run-status--failed { color: var(--dsw-alias-state-error-primary, #c83c3c); }
       .dw-run-status--blocked, .dw-run-status--expired { color: var(--dsw-alias-state-warning-primary, #a15c00); }
-      .dw-run-meta { margin-top: 4px; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
-      .dw-run-note { margin-top: 4px; color: var(--dsw-alias-label-secondary, #68707c); font-size: 12px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
-      .dw-result-summary { margin: 0; color: var(--dsw-alias-label-primary, #20242a); font-size: 13px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
-      .dw-result-block { margin-top: 10px; }
-      .dw-result-label { margin: 0 0 4px; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: 11.5px; font-weight: 600; line-height: 1.4; }
-      .dw-result-item { color: var(--dsw-alias-label-secondary, #68707c); font-size: 12.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
-      .dw-event { padding: 6px 0; border-top: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.12)); }
+      .dw-run-list, .dw-event-list, .dw-list { display: flex; flex-direction: column; gap: .375rem; margin: 0; padding: 0; list-style: none; }
+      .dw-run { padding: .5rem .5625rem; background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.06)); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.16)); border-radius: .5625rem; }
+      .dw-run--active { border-color: color-mix(in srgb, var(--dsw-alias-brand-primary, #4b63d8) 45%, transparent); }
+      .dw-run-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .375rem; }
+      .dw-run-id { color: var(--dsw-alias-label-primary, #20242a); overflow-wrap: anywhere; }
+      .dw-run-meta { margin-top: .25rem; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .6875rem; line-height: 1.5; overflow-wrap: anywhere; }
+      .dw-run-note { margin-top: .25rem; color: var(--dsw-alias-label-secondary, #68707c); font-size: .75rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .dw-result-summary { margin: 0; color: var(--dsw-alias-label-primary, #20242a); font-size: .875rem; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .dw-result-block { margin-top: .625rem; }
+      .dw-result-label { margin: 0 0 .25rem; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .75rem; font-weight: 600; line-height: 1.4; }
+      .dw-result-item { color: var(--dsw-alias-label-secondary, #68707c); font-size: .8125rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .dw-event { padding: .375rem 0; border-top: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.12)); }
       .dw-event:first-child { border-top: 0; padding-top: 0; }
-      .dw-event-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 8px; }
-      .dw-event-type { color: var(--dsw-alias-label-secondary, #68707c); font-size: 11.5px; font-weight: 600; line-height: 1.45; }
-      .dw-event-time { color: var(--dsw-alias-label-tertiary, #8a919c); font-size: 10.5px; line-height: 1.45; }
-      .dw-event-meta { color: var(--dsw-alias-label-tertiary, #8a919c); font-size: 10.5px; line-height: 1.45; overflow-wrap: anywhere; }
-      .dw-event-data { margin-top: 2px; color: var(--dsw-alias-label-secondary, #68707c); font-size: 11.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
-      @media (max-width: 1100px) {
+      .dw-event-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem .5rem; }
+      .dw-event-type { color: var(--dsw-alias-label-secondary, #68707c); font-size: .75rem; font-weight: 600; line-height: 1.45; }
+      .dw-event-time { color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .6875rem; line-height: 1.45; }
+      .dw-event-meta { color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .6875rem; line-height: 1.45; overflow-wrap: anywhere; }
+      .dw-event-data { margin-top: .125rem; color: var(--dsw-alias-label-secondary, #68707c); font-size: .75rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .dw-activity-summary { display: flex; align-items: center; gap: .5rem; min-height: 2rem; cursor: pointer; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .6875rem; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; line-height: 1.4; list-style: none; }
+      .dw-activity-summary::-webkit-details-marker { display: none; }
+      .dw-activity-summary::before { content: '▸'; font-size: .75rem; letter-spacing: 0; }
+      .dw-activity[open] .dw-activity-summary::before { content: '▾'; }
+      .dw-activity-summary:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary, #4b63d8); outline-offset: 2px; border-radius: .25rem; }
+      .dw-activity-count { padding: .0625rem .375rem; border-radius: 999px; background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.12)); color: var(--dsw-alias-label-secondary, #68707c); font-size: .6875rem; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+      .dw-activity-body { padding-top: .375rem; }
+      .dw-sheet-overlay { position: absolute; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: 1rem; background: color-mix(in srgb, var(--dsw-alias-label-primary, #20242a) 28%, transparent); }
+      .dw-sheet { display: flex; flex-direction: column; width: min(35rem, 92vw); max-height: calc(100% - 2rem); overflow: hidden; background: var(--dsw-alias-bg-layer-1, #fff); border: 1px solid var(--dsw-alias-border-l2, rgba(127,135,148,.3)); border-radius: 1rem; box-shadow: 0 1.5rem 4rem rgba(0,0,0,.24); }
+      .dw-sheet-form { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+      .dw-sheet-head { flex: none; padding: 1.25rem 1.5rem .75rem; }
+      .dw-sheet-title { margin: 0; font-size: 1.125rem; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+      .dw-sheet-body { display: flex; flex: 1 1 auto; flex-direction: column; gap: .75rem; min-height: 0; padding: 0 1.5rem 1rem; overflow-y: auto; }
+      .dw-sheet-foot { position: sticky; bottom: 0; display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; padding: .875rem 1.5rem 1rem; background: var(--dsw-alias-bg-layer-1, #fff); border-top: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.16)); }
+      @media (max-width: 1279px) {
         .dw-body--detail { grid-template-columns: minmax(0, 1fr); }
-        .dw-detail { position: static; max-height: none; }
+        .dw-detail { position: absolute; top: 0; right: 0; bottom: 0; z-index: 30; width: min(26.25rem, 92vw); max-height: none; border-radius: .875rem 0 0 .875rem; box-shadow: -1rem 0 2.5rem rgba(0,0,0,.18); }
+        .dw-scrim { display: block; position: absolute; inset: 0; z-index: 29; background: color-mix(in srgb, var(--dsw-alias-label-primary, #20242a) 24%, transparent); }
       }
-      @media (max-width: 720px) {
+      @media (max-width: 899px) {
+        .dw-header { flex-direction: column; align-items: flex-start; }
+        .dw-header-actions { width: 100%; }
+        .dw-lanes { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: minmax(0, 1fr); overflow-x: visible; }
+        .dw-detail { width: 100%; max-width: none; border-radius: 0; }
+        .dw-page { gap: .75rem; padding: 1rem; }
         .dw-form-grid { grid-template-columns: minmax(0, 1fr); }
-        .dw-header { align-items: flex-start; }
+      }
+      @media (max-width: 559px) {
+        .dw-header-actions .dw-button--new { width: 100%; }
+        .dw-filter { width: 100%; }
+        .dw-filter-button { flex: 1 0 auto; }
+        .dw-sheet-overlay { align-items: stretch; padding: 0; }
+        .dw-sheet { width: 100%; max-width: none; height: 100%; max-height: 100%; border-radius: 0; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .dw-root *, .dw-root *::before, .dw-root *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
       }
     `
 
@@ -670,6 +820,111 @@ window.__ModuleLoader__.load({
       return value !== null && typeof value === 'object'
     }
 
+    function statusesForFilter(filter) {
+      const list = FILTER_STATUSES[filter]
+      return Array.isArray(list) ? list.slice() : []
+    }
+
+    function statusInFilter(status, filter) {
+      return statusesForFilter(filter).indexOf(status) !== -1
+    }
+
+    function tasksForFilter(tasks, filter) {
+      const list = Array.isArray(tasks) ? tasks : []
+      const statuses = statusesForFilter(filter)
+      return list.filter(function (task) { return task && statuses.indexOf(task.status) !== -1 })
+    }
+
+    function filterCounts(tasks) {
+      const list = Array.isArray(tasks) ? tasks : []
+      const counts = { active: 0, completed: 0, all: 0 }
+      list.forEach(function (task) {
+        if (!task || STATUSES.indexOf(task.status) === -1) return
+        counts.all += 1
+        if (statusInFilter(task.status, 'active')) counts.active += 1
+        if (statusInFilter(task.status, 'completed')) counts.completed += 1
+      })
+      return counts
+    }
+
+    function filterAfterAction(action) {
+      const key = typeof action === 'string' ? action : ''
+      if (Object.prototype.hasOwnProperty.call(FILTER_AFTER_ACTION, key)) return FILTER_AFTER_ACTION[key]
+      return null
+    }
+
+    function normalizeAssigneeKind(assignee) {
+      if (!isObject(assignee) || typeof assignee.kind !== 'string' || !assignee.kind) return 'unassigned'
+      return assignee.kind
+    }
+
+    function assignedSessionId(assignee) {
+      if (!isObject(assignee)) return ''
+      if (assignee.kind !== 'agent' && assignee.kind !== 'session') return ''
+      return typeof assignee.id === 'string' ? assignee.id.trim() : ''
+    }
+
+    function primaryActionForStatus(status, assignee) {
+      const kind = normalizeAssigneeKind(assignee)
+      if (status === 'open') {
+        if (kind === 'agent' || kind === 'session') return 'run-assigned'
+        if (kind === 'human') return null
+        return 'run-new'
+      }
+      if (status === 'review') return 'accept'
+      if (status === 'blocked') return 'unblock'
+      return null
+    }
+
+    function actionGroupsForTask(task) {
+      const status = task && typeof task.status === 'string' ? task.status : ''
+      const assignee = task && task.assignee
+      const kind = normalizeAssigneeKind(assignee)
+      const primaryAction = primaryActionForStatus(status, assignee)
+      const primary = primaryAction ? [primaryAction] : []
+      let secondary = []
+      let overflow = []
+      if (status === 'open') {
+        if (kind !== 'human') secondary = ['run-session']
+        overflow = ['assign', 'cancel']
+      } else if (status === 'review') {
+        secondary = ['reject']
+      } else if (status === 'in_progress' || status === 'blocked') {
+        overflow = ['cancel']
+      }
+      return { primary: primary, secondary: secondary, overflow: overflow }
+    }
+
+    function escapeAction(state) {
+      const source = state || {}
+      if (source.sheetOpen) {
+        if (source.busy === 'create') return null
+        return 'sheet'
+      }
+      if (source.inspectorOpen) return 'inspector'
+      return null
+    }
+
+    function focusElement(element) {
+      if (!element || typeof element.focus !== 'function') return false
+      try {
+        element.focus()
+        return true
+      } catch (error) {
+        return false
+      }
+    }
+
+    function restoreFocus(preferred, fallback) {
+      const candidates = [preferred, fallback]
+      for (let i = 0; i < candidates.length; i += 1) {
+        const element = candidates[i]
+        if (!element || element.isConnected === false) continue
+        if (focusElement(element)) return true
+      }
+      return false
+    }
+
     function formatActor(actor, t) {
       if (!isObject(actor)) return ''
       const kind = typeof actor.kind === 'string' ? actor.kind : ''
@@ -792,6 +1047,17 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function renderFacts(items) {
+      const list = (Array.isArray(items) ? items : []).filter(Boolean)
+      if (list.length === 0) return null
+      return h('div', { className: 'dw-facts' }, ...list)
+    }
+
+    function runStatusLabel(status, t) {
+      if (RUN_STATUSES.indexOf(status) !== -1) return t('run.status.' + status)
+      return typeof status === 'string' ? status : ''
+    }
+
     function CreateTaskForm(props) {
       const t = typeof props.t === 'function' ? props.t : defaultT
       const workspaces = Array.isArray(props.workspaces) ? props.workspaces : []
@@ -802,6 +1068,7 @@ window.__ModuleLoader__.load({
       const [localError, setLocalError] = React.useState('')
       const submitting = props.busy === 'create'
       const errorText = localError || props.error || ''
+      const titleId = props.titleId || 'dsh-work-new-task-title'
 
       function handleSubmit(event) {
         event.preventDefault()
@@ -827,74 +1094,149 @@ window.__ModuleLoader__.load({
         if (typeof props.onDismissError === 'function') props.onDismissError()
       }
 
-      return h('form', { className: 'dw-form', onSubmit: handleSubmit, noValidate: true },
-        h('div', { className: 'dw-form-head' },
-          h('h2', { className: 'dw-form-title' }, t('form.heading'))
+      return h('form', { className: 'dw-sheet-form', onSubmit: handleSubmit, noValidate: true },
+        h('div', { className: 'dw-sheet-head' },
+          h('h2', { id: titleId, className: 'dw-sheet-title' }, t('form.heading'))
         ),
-        errorText ? h('div', { className: 'dw-alert', role: 'alert' },
-          h('span', { className: 'dw-alert-text' }, errorText),
-          h('button', { type: 'button', className: 'dw-button dw-button--quiet dw-button--small', onClick: dismissError }, t('dismiss'))
-        ) : null,
-        h('div', { className: 'dw-form-grid' },
+        h('div', { className: 'dw-sheet-body' },
+          errorText ? h('div', { className: 'dw-alert', role: 'alert' },
+            h('span', { className: 'dw-alert-text' }, errorText),
+            h('button', { type: 'button', className: 'dw-button dw-button--quiet dw-button--small', onClick: dismissError }, t('dismiss'))
+          ) : null,
           h('div', { className: 'dw-field' },
             h('label', { className: 'dw-label', htmlFor: 'dsh-work-task-title' }, t('form.titleLabel')),
-            h('input', { id: 'dsh-work-task-title', className: 'dw-input', type: 'text', value: title, placeholder: t('form.titlePlaceholder'), required: true, maxLength: 200, disabled: submitting, onChange: function (event) { setTitle(event.target.value) } })
+            h('input', { id: 'dsh-work-task-title', className: 'dw-input', type: 'text', value: title, placeholder: t('form.titlePlaceholder'), required: true, maxLength: 200, disabled: submitting, autoFocus: true, onChange: function (event) { setTitle(event.target.value) } })
           ),
           h('div', { className: 'dw-field' },
-            h('label', { className: 'dw-label', htmlFor: 'dsh-work-task-priority' }, t('form.priorityLabel')),
-            h('select', { id: 'dsh-work-task-priority', className: 'dw-select', value: priority, disabled: submitting, onChange: function (event) { setPriority(event.target.value) } },
-              PRIORITIES.map(function (value) { return h('option', { key: value, value: value }, t('priority.' + value)) })
-            )
+            h('label', { className: 'dw-label', htmlFor: 'dsh-work-task-description' }, t('form.descriptionLabel')),
+            h('textarea', { id: 'dsh-work-task-description', className: 'dw-textarea', rows: 3, value: description, placeholder: t('form.descriptionPlaceholder'), disabled: submitting, onChange: function (event) { setDescription(event.target.value) } })
           ),
-          h('div', { className: 'dw-field' },
-            h('label', { className: 'dw-label', htmlFor: 'dsh-work-task-workspace' }, t('form.workspaceLabel')),
-            h('select', { id: 'dsh-work-task-workspace', className: 'dw-select', value: workspaceValue, disabled: submitting, onChange: function (event) { setWorkspaceValue(event.target.value) } },
-              h('option', { value: '' }, t('form.workspaceNone')),
-              workspaces.map(function (workspace) {
-                const value = workspaceOptionValue(workspace)
-                const label = workspace && (workspace.title || workspace.path || workspace.id) ? (workspace.title || workspace.path || workspace.id) : value
-                return h('option', { key: value, value: value }, String(label))
-              })
+          h('div', { className: 'dw-form-grid' },
+            h('div', { className: 'dw-field' },
+              h('label', { className: 'dw-label', htmlFor: 'dsh-work-task-priority' }, t('form.priorityLabel')),
+              h('select', { id: 'dsh-work-task-priority', className: 'dw-select', value: priority, disabled: submitting, onChange: function (event) { setPriority(event.target.value) } },
+                PRIORITIES.map(function (value) { return h('option', { key: value, value: value }, t('priority.' + value)) })
+              )
+            ),
+            h('div', { className: 'dw-field' },
+              h('label', { className: 'dw-label', htmlFor: 'dsh-work-task-workspace' }, t('form.workspaceLabel')),
+              h('select', { id: 'dsh-work-task-workspace', className: 'dw-select', value: workspaceValue, disabled: submitting, onChange: function (event) { setWorkspaceValue(event.target.value) } },
+                h('option', { value: '' }, t('form.workspaceNone')),
+                workspaces.map(function (workspace) {
+                  const value = workspaceOptionValue(workspace)
+                  const label = workspace && (workspace.title || workspace.path || workspace.id) ? (workspace.title || workspace.path || workspace.id) : value
+                  return h('option', { key: value, value: value }, String(label))
+                })
+              )
             )
           )
         ),
-        h('div', { className: 'dw-field' },
-          h('label', { className: 'dw-label', htmlFor: 'dsh-work-task-description' }, t('form.descriptionLabel')),
-          h('textarea', { id: 'dsh-work-task-description', className: 'dw-textarea', rows: 3, value: description, placeholder: t('form.descriptionPlaceholder'), disabled: submitting, onChange: function (event) { setDescription(event.target.value) } })
-        ),
-        h('div', { className: 'dw-form-actions' },
-          h('button', { type: 'submit', className: 'dw-button dw-button--primary', disabled: submitting, 'aria-busy': submitting ? 'true' : undefined }, submitting ? t('form.creating') : t('form.create'))
+        h('div', { className: 'dw-sheet-foot' },
+          h('button', { type: 'button', className: 'dw-button dw-button--sheet', disabled: submitting, onClick: function () { if (typeof props.onCancel === 'function') props.onCancel() } }, t('form.cancel')),
+          h('button', { type: 'submit', className: 'dw-button dw-button--primary dw-button--sheet', disabled: submitting, 'aria-busy': submitting ? 'true' : undefined }, submitting ? t('form.creating') : t('form.create'))
+        )
+      )
+    }
+
+    function NewTaskSheet(props) {
+      const t = typeof props.t === 'function' ? props.t : defaultT
+      const busy = props.busy === 'create'
+      const titleId = 'dsh-work-new-task-title'
+      const dialogRef = React.useRef(null)
+
+      function closeIfAllowed() {
+        if (busy) return
+        if (typeof props.onCancel === 'function') props.onCancel()
+      }
+
+      function handleKeyDown(event) {
+        if (!event) return
+        if (event.key === 'Escape' && !busy) {
+          if (typeof event.preventDefault === 'function') event.preventDefault()
+          closeIfAllowed()
+          return
+        }
+        if (event.key !== 'Tab' || !dialogRef.current || typeof dialogRef.current.querySelectorAll !== 'function') return
+        const nodes = dialogRef.current.querySelectorAll('button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])')
+        const focusable = []
+        for (let i = 0; i < nodes.length; i += 1) {
+          const node = nodes[i]
+          if (node && !node.disabled) focusable.push(node)
+        }
+        if (focusable.length === 0) return
+        const first = focusable[0]
+        const last = focusable[focusable.length - 1]
+        const active = typeof document !== 'undefined' && document ? document.activeElement : null
+        const inside = active && typeof dialogRef.current.contains === 'function' ? dialogRef.current.contains(active) : false
+        if (event.shiftKey) {
+          if (!inside || active === first) {
+            if (typeof event.preventDefault === 'function') event.preventDefault()
+            focusElement(last)
+          }
+        } else if (!inside || active === last) {
+          if (typeof event.preventDefault === 'function') event.preventDefault()
+          focusElement(first)
+        }
+      }
+
+      return h('div', {
+        className: 'dw-sheet-overlay',
+        onClick: function (event) {
+          if (event && event.target === event.currentTarget) closeIfAllowed()
+        },
+      },
+        h('div', {
+          ref: dialogRef,
+          className: 'dw-sheet',
+          role: 'dialog',
+          'aria-modal': 'true',
+          'aria-labelledby': titleId,
+          onKeyDown: handleKeyDown,
+          onClick: function (event) { if (event && typeof event.stopPropagation === 'function') event.stopPropagation() },
+        },
+          h(CreateTaskForm, Object.assign({}, props, { titleId: titleId }))
         )
       )
     }
 
     function TaskCard(props) {
       const t = typeof props.t === 'function' ? props.t : defaultT
-      const task = props.task
+      const task = props.task || {}
       const priority = PRIORITIES.indexOf(task.priority) !== -1 ? task.priority : 'normal'
+      const statusLabel = STATUSES.indexOf(task.status) !== -1 ? t('status.' + task.status) : String(task.status || '')
+      const title = String(task.title || task.id || '')
+      const kind = normalizeAssigneeKind(task.assignee)
+      const hasAssignee = kind !== 'unassigned' && !!task.assignee
+      const assigneeText = hasAssignee ? formatAssignee(task.assignee, t) : ''
+      const ariaLabel = t('card.accessible')
+        .replace('{title}', title)
+        .replace('{status}', statusLabel)
+        .replace('{priority}', t('priority.' + priority))
+        + (hasAssignee ? ' · ' + t('card.assignee') + ': ' + assigneeText : '')
       return h('button', {
         type: 'button',
         className: 'dw-card' + (props.selected ? ' dw-card--selected' : ''),
         onClick: function () { if (typeof props.onSelect === 'function') props.onSelect(task.id) },
         'aria-pressed': props.selected ? 'true' : 'false',
+        'aria-label': ariaLabel,
       },
-        h('span', { className: 'dw-card-title' }, String(task.title || task.id || '')),
+        h('span', { className: 'dw-card-title' }, title),
         h('span', { className: 'dw-card-row' },
-          h('span', { className: 'dw-priority dw-priority--' + priority }, t('priority.' + priority))
+          h('span', { className: 'dw-priority dw-priority--' + priority }, t('priority.' + priority)),
+          props.selected ? h('span', { className: 'dw-card-flag' }, t('card.selected')) : null
         ),
-        h('span', { className: 'dw-card-meta' },
-          h('span', { className: 'dw-card-meta-item' }, t('card.assignee') + ': ' + formatAssignee(task.assignee, t)),
-          h('span', { className: 'dw-card-meta-item' }, t('card.attempts') + ': ' + String(typeof task.attempts === 'number' ? task.attempts : 0)),
-          task.sessionId ? h('span', { className: 'dw-card-meta-item dw-mono' }, t('card.session') + ': ' + String(task.sessionId)) : null
-        )
+        hasAssignee ? h('span', { className: 'dw-card-meta' },
+          h('span', { className: 'dw-card-meta-item' }, t('card.assignee') + ': ' + assigneeText)
+        ) : null
       )
     }
 
     function TaskBoard(props) {
       const t = typeof props.t === 'function' ? props.t : defaultT
       const tasks = Array.isArray(props.tasks) ? props.tasks : []
+      const statuses = Array.isArray(props.statuses) && props.statuses.length ? props.statuses : STATUSES
       return h('div', { className: 'dw-lanes' },
-        STATUSES.map(function (status) {
+        statuses.map(function (status) {
           const laneTasks = tasks.filter(function (task) { return task && task.status === status }).slice().sort(compareTasks)
           return h('section', { key: status, className: 'dw-lane', 'aria-label': t('status.' + status) },
             h('header', { className: 'dw-lane-head' },
@@ -923,6 +1265,8 @@ window.__ModuleLoader__.load({
       const runs = view && Array.isArray(view.runs) ? view.runs : []
       const events = view && Array.isArray(view.events) ? view.events : []
       const [copyState, setCopyState] = React.useState('')
+      const [openAction, setOpenAction] = React.useState('')
+      const [moreOpen, setMoreOpen] = React.useState(false)
       const [sessionInput, setSessionInput] = React.useState('')
       const [assignKind, setAssignKind] = React.useState('agent')
       const [assigneeInput, setAssigneeInput] = React.useState('')
@@ -930,98 +1274,264 @@ window.__ModuleLoader__.load({
       const [inputError, setInputError] = React.useState('')
       const busy = props.busy || ''
       const busyAny = busy !== ''
+      const taskStatus = task ? task.status : ''
+      const activeRun = task && task.activeRunId ? runs.find(function (run) { return run && run.id === task.activeRunId }) : null
+      const lastRun = runs.length ? runs[runs.length - 1] : null
+      const focusRun = activeRun || lastRun
+      const priority = task && PRIORITIES.indexOf(task.priority) !== -1 ? task.priority : 'normal'
 
-      function runDetail(key, runFactory, message) {
+      React.useEffect(function () {
+        setOpenAction('')
+        setMoreOpen(false)
         setInputError('')
-        if (typeof props.onAction === 'function') props.onAction(key, runFactory, message)
+      }, [taskId, taskStatus])
+
+      React.useEffect(function () {
+        if (copyState !== 'copied' && copyState !== 'failed') return undefined
+        if (typeof setTimeout !== 'function') return undefined
+        const timer = setTimeout(function () { setCopyState('') }, 2000)
+        return function () { if (typeof clearTimeout === 'function') clearTimeout(timer) }
+      }, [copyState])
+
+      function currentSessionId() {
+        if (focusRun && focusRun.sessionId) return String(focusRun.sessionId)
+        if (task && task.sessionId) return String(task.sessionId)
+        return ''
       }
 
       function handleCopySession() {
-        if (!task || !task.sessionId) return
-        copyText(String(task.sessionId)).then(function () { setCopyState('copied') }).catch(function () { setCopyState('failed') })
+        const selected = currentSessionId()
+        if (!selected) return
+        copyText(selected).then(function () { setCopyState('copied') }).catch(function () { setCopyState('failed') })
       }
 
-      const header = h('div', { className: 'dw-detail-head' },
-        h('div', { className: 'dw-detail-head-main' },
-          h('div', { className: 'dw-eyebrow' }, t('detail.title')),
-          h('h2', { className: 'dw-detail-title' }, task ? String(task.title || task.id) : t('detail.title'))
+      function copyButton() {
+        const label = copyState === 'copied' ? t('detail.copied') : copyState === 'failed' ? t('detail.copyFailed') : t('detail.copy')
+        const aria = copyState === 'copied' ? t('detail.copiedLabel') : copyState === 'failed' ? t('detail.copyFailed') : t('detail.copySession')
+        const statusText = copyState === 'copied' ? t('detail.copied') : copyState === 'failed' ? t('detail.copyFailed') : ''
+        return h('span', { className: 'dw-copy-control' },
+          h('button', { type: 'button', className: 'dw-button dw-button--small', onClick: handleCopySession, 'aria-label': aria, disabled: !currentSessionId() }, label),
+          h('span', { className: 'dw-sr-only', role: 'status', 'aria-live': 'polite' }, statusText)
+        )
+      }
+
+      function runDetail(key, runFactory, message, closePanelKey) {
+        setInputError('')
+        const pending = typeof props.onAction === 'function' ? props.onAction(key, runFactory, message) : null
+        return Promise.resolve(pending).then(function (outcome) {
+          if (outcome && outcome.ok === false) return outcome
+          if (closePanelKey) setOpenAction('')
+          setMoreOpen(false)
+          return outcome
+        })
+      }
+
+      function startedMessage(fallbackSession) {
+        const fallback = fallbackSession ? String(fallbackSession) : ''
+        return function (result) {
+          const sid = result && result.sessionId ? String(result.sessionId) : fallback
+          return sid ? t('action.started').replace('{sessionId}', sid) : t('action.done')
+        }
+      }
+
+      const header = h('header', { className: 'dw-detail-head' },
+        h('div', { className: 'dw-detail-head-top' },
+          h('div', { className: 'dw-detail-badges' },
+            task ? h('span', { className: 'dw-status' }, t('status.' + task.status)) : null,
+            task ? h('span', { className: 'dw-priority dw-priority--' + priority }, t('priority.' + priority)) : null
+          ),
+          h('button', { type: 'button', className: 'dw-icon-button', onClick: props.onClose, 'aria-label': t('detail.close'), title: t('detail.close') }, '×')
         ),
-        h('button', { type: 'button', className: 'dw-icon-button', onClick: props.onClose, 'aria-label': t('detail.close'), title: t('detail.close') }, '×')
+        h('div', { className: 'dw-detail-head-main' },
+          h('h2', { className: 'dw-detail-title' }, task ? String(task.title || task.id) : t('detail.title')),
+          task ? h('div', { className: 'dw-detail-idline' },
+            h('span', { className: 'dw-mono' }, String(task.id)),
+            h('span', null, t('detail.revision') + ' ' + String(typeof task.revision === 'number' ? task.revision : ''))
+          ) : null
+        )
       )
 
       if (!task) {
         return h('aside', { className: 'dw-detail', 'aria-label': t('detail.title') },
           header,
-          props.error ? h('div', { className: 'dw-alert', role: 'alert' },
-            h('span', { className: 'dw-alert-text' }, props.error),
-            h('button', { type: 'button', className: 'dw-button dw-button--small', onClick: props.onRetry }, t('retry'))
-          ) : null,
-          props.loading ? h('p', { className: 'dw-muted' }, t('detail.loading')) : null,
-          !props.loading && !props.error ? h('p', { className: 'dw-muted' }, t('detail.error')) : null
+          h('div', { className: 'dw-detail-scroll' },
+            props.error ? h('div', { className: 'dw-alert', role: 'alert' },
+              h('span', { className: 'dw-alert-text' }, props.error),
+              h('button', { type: 'button', className: 'dw-button dw-button--small', onClick: props.onRetry }, t('retry'))
+            ) : null,
+            props.loading ? h('p', { className: 'dw-muted' }, t('detail.loading')) : null,
+            !props.loading && !props.error ? h('p', { className: 'dw-muted' }, t('detail.error')) : null
+          )
         )
       }
 
-      const priority = PRIORITIES.indexOf(task.priority) !== -1 ? task.priority : 'normal'
-      const caps = capabilities(task.status)
-      const hasActions = !!(caps.runNew || caps.runSession || caps.assign || caps.cancel || caps.accept || caps.reject || caps.unblock)
-      const activeRun = task.activeRunId ? runs.find(function (run) { return run && run.id === task.activeRunId }) : null
-      const lastRun = runs.length ? runs[runs.length - 1] : null
-      const focusRun = activeRun || lastRun
+      const groups = actionGroupsForTask(task)
+      const hasOverflow = groups.overflow.length > 0
+      const hasActions = groups.primary.length > 0 || groups.secondary.length > 0 || hasOverflow
+
+      function actionButton(key, label, handler, className) {
+        return h('button', {
+          type: 'button',
+          className: 'dw-button' + (className ? ' ' + className : ''),
+          disabled: busyAny,
+          'aria-busy': busy === key ? 'true' : undefined,
+          onClick: handler,
+        }, busy === key ? t('action.working') : label)
+      }
+
+      function toggleAction(key, label, controls) {
+        return h('button', {
+          type: 'button',
+          className: 'dw-button dw-button--quiet',
+          disabled: busyAny,
+          'aria-expanded': openAction === key ? 'true' : 'false',
+          'aria-controls': controls,
+          onClick: function () {
+            setMoreOpen(false)
+            setOpenAction(openAction === key ? '' : key)
+          },
+        }, label)
+      }
 
       function runNew() {
-        runDetail('run-new', function () { return startTask(task.id) }, function (result) {
-          const sid = result && result.sessionId ? String(result.sessionId) : (task.sessionId ? String(task.sessionId) : '')
-          return sid ? t('action.started').replace('{sessionId}', sid) : t('action.done')
-        })
+        runDetail('run-new', function () { return startTask(task.id) }, startedMessage(task.sessionId), '')
+      }
+
+      function runAssigned() {
+        const sid = assignedSessionId(task.assignee)
+        if (!sid) { setInputError(t('action.needAssignee')); return }
+        runDetail('run-assigned', function () { return startTask(task.id, { sessionId: sid }) }, startedMessage(sid), '')
       }
 
       function runExisting() {
         const sid = sessionInput.trim()
         if (!sid) { setInputError(t('action.needSession')); return }
-        runDetail('run-session', function () { return startTask(task.id, { sessionId: sid }) }, function (result) {
-          const out = result && result.sessionId ? String(result.sessionId) : sid
-          return t('action.started').replace('{sessionId}', out)
-        })
+        runDetail('run-session', function () { return startTask(task.id, { sessionId: sid }) }, startedMessage(sid), 'run-session')
       }
 
       function runAssign() {
         const id = assigneeInput.trim()
         if (assignKind !== 'unassigned' && !id) { setInputError(t('action.needAssignee')); return }
         const assignee = assignKind === 'unassigned' ? { kind: 'unassigned' } : { kind: assignKind, id: id }
-        runDetail('assign', function () { return assignTask(task.id, assignee) }, t('action.assigned'))
+        runDetail('assign', function () { return assignTask(task.id, assignee) }, t('action.assigned'), 'assign')
       }
 
       function runAccept() {
-        runDetail('accept', function () { return acceptTask(task.id) }, t('action.accepted'))
+        runDetail('accept', function () { return acceptTask(task.id) }, t('action.accepted'), '')
       }
 
       function runReject() {
-        runDetail('reject', function () { return rejectTask(task.id, rejectReason) }, t('action.rejected'))
+        runDetail('reject', function () { return rejectTask(task.id, rejectReason) }, t('action.rejected'), 'reject')
       }
 
       function runUnblock() {
-        runDetail('unblock', function () { return unblockTask(task.id) }, t('action.unblocked'))
+        runDetail('unblock', function () { return unblockTask(task.id) }, t('action.unblocked'), '')
       }
 
       function runCancel() {
-        runDetail('cancel', function () { return cancelTask(task.id) }, t('action.cancelled'))
+        runDetail('cancel', function () { return cancelTask(task.id) }, t('action.cancelled'), 'cancel')
       }
 
-      function renderRunGroup() {
-        return h('div', { className: 'dw-action-group' },
+      const actionChildren = []
+      if (props.actionError) {
+        actionChildren.push(h('div', { className: 'dw-alert', role: 'alert' },
+          h('span', { className: 'dw-alert-text' }, props.actionError),
+          h('button', { type: 'button', className: 'dw-button dw-button--quiet dw-button--small', onClick: props.onDismissActionError }, t('dismiss'))
+        ))
+      }
+      if (inputError) actionChildren.push(h('p', { className: 'dw-inline-error', role: 'alert' }, inputError))
+
+      const activeSessionId = activeRun ? (activeRun.sessionId || task.sessionId || '') : (task.status === 'in_progress' ? (task.sessionId || '') : '')
+      if (activeRun || (task.status === 'in_progress' && task.sessionId)) {
+        actionChildren.push(h('div', { className: 'dw-active-run' },
+          h('div', { className: 'dw-active-run-head' },
+            h('span', { className: 'dw-detail-minilabel' }, t('detail.activeRun')),
+            activeRun ? h('span', { className: 'dw-run-status dw-run-status--' + activeRun.status }, runStatusLabel(activeRun.status, t)) : null,
+            activeRun && activeRun.id ? h('span', { className: 'dw-mono' }, String(activeRun.id)) : null
+          ),
+          activeSessionId ? h('div', { className: 'dw-session-row' },
+            h('code', { className: 'dw-session-id dw-mono' }, String(activeSessionId)),
+            copyButton()
+          ) : null
+        ))
+      }
+
+      if (!hasActions) {
+        actionChildren.push(h('p', { className: 'dw-muted' }, t('detail.noActions')))
+      } else {
+        const row = []
+        const primary = groups.primary.length ? groups.primary[0] : null
+        if (primary === 'run-new') row.push(actionButton('run-new', t('action.newSession'), runNew, 'dw-button--primary'))
+        else if (primary === 'run-assigned') row.push(actionButton('run-assigned', t('action.assignedSession'), runAssigned, 'dw-button--primary'))
+        else if (primary === 'accept') row.push(actionButton('accept', t('action.accept'), runAccept, 'dw-button--primary'))
+        else if (primary === 'unblock') row.push(actionButton('unblock', t('action.unblock'), runUnblock, 'dw-button--primary'))
+        if (groups.secondary.indexOf('run-session') !== -1) row.push(toggleAction('run-session', t('action.runExistingOpen'), 'dsh-work-run-session'))
+        if (groups.secondary.indexOf('reject') !== -1) row.push(toggleAction('reject', t('action.rejectOpen'), 'dsh-work-reject'))
+        if (hasOverflow) {
+          row.push(h('button', {
+            type: 'button',
+            className: 'dw-button dw-button--quiet',
+            disabled: busyAny,
+            'aria-expanded': moreOpen ? 'true' : 'false',
+            'aria-controls': 'dsh-work-more-list',
+            'aria-haspopup': 'true',
+            onClick: function () { setMoreOpen(!moreOpen) },
+          }, t('actions.more')))
+        }
+        if (row.length) actionChildren.push(h('div', { className: 'dw-action-row' }, ...row))
+
+        if (hasOverflow && moreOpen) {
+          const items = groups.overflow.map(function (action) {
+            if (action === 'assign') {
+              return h('button', {
+                key: 'assign',
+                type: 'button',
+                className: 'dw-button dw-button--quiet',
+                disabled: busyAny,
+                'aria-expanded': openAction === 'assign' ? 'true' : 'false',
+                'aria-controls': 'dsh-work-assign',
+                onClick: function () { setMoreOpen(false); setOpenAction(openAction === 'assign' ? '' : 'assign') },
+              }, t('action.assignOpen'))
+            }
+            if (action === 'cancel') {
+              return h('button', {
+                key: 'cancel',
+                type: 'button',
+                className: 'dw-button dw-button--danger',
+                disabled: busyAny,
+                'aria-expanded': openAction === 'cancel' ? 'true' : 'false',
+                'aria-controls': 'dsh-work-cancel',
+                onClick: function () { setMoreOpen(false); setOpenAction(openAction === 'cancel' ? '' : 'cancel') },
+              }, t('action.cancelOpen'))
+            }
+            return null
+          }).filter(Boolean)
+          actionChildren.push(h('div', { id: 'dsh-work-more-list', className: 'dw-more-list', role: 'group', 'aria-label': t('actions.more') }, ...items))
+        }
+      }
+
+      if (task.status === 'open' && normalizeAssigneeKind(task.assignee) === 'human') {
+        actionChildren.push(h('p', { className: 'dw-hint' }, t('action.assignedHumanNote')))
+      }
+
+      if (props.notice) actionChildren.push(h('p', { className: 'dw-notice', role: 'status' }, props.notice))
+
+      if (task.status === 'open' && groups.secondary.indexOf('run-session') !== -1 && openAction === 'run-session') {
+        actionChildren.push(h('div', { id: 'dsh-work-run-session', className: 'dw-action-panel' },
           h('div', { className: 'dw-field' },
             h('label', { className: 'dw-label', htmlFor: 'dsh-work-session-input' }, t('action.sessionInputLabel')),
             h('input', { id: 'dsh-work-session-input', className: 'dw-input dw-mono', type: 'text', value: sessionInput, placeholder: t('action.sessionInputPlaceholder'), disabled: busyAny, onChange: function (event) { setSessionInput(event.target.value) } })
           ),
+          h('p', { className: 'dw-hint' }, t('action.sessionHint')),
           h('div', { className: 'dw-action-row' },
-            h('button', { type: 'button', className: 'dw-button dw-button--primary', disabled: busyAny, 'aria-busy': busy === 'run-new' ? 'true' : undefined, onClick: runNew }, busy === 'run-new' ? t('action.working') : t('action.newSession')),
-            h('button', { type: 'button', className: 'dw-button', disabled: busyAny, 'aria-busy': busy === 'run-session' ? 'true' : undefined, onClick: runExisting }, busy === 'run-session' ? t('action.working') : t('action.runInSession'))
+            h('button', { type: 'button', className: 'dw-button', disabled: busyAny, 'aria-busy': busy === 'run-session' ? 'true' : undefined, onClick: function () { runExisting() } }, busy === 'run-session' ? t('action.working') : t('action.runInSession'))
           )
-        )
+        ))
       }
 
-      function renderAssignGroup() {
-        return h('div', { className: 'dw-action-group' },
+      if (task.status === 'open' && groups.overflow.indexOf('assign') !== -1 && openAction === 'assign') {
+        actionChildren.push(h('div', { id: 'dsh-work-assign', className: 'dw-action-panel' },
+          h('p', { className: 'dw-hint' }, t('action.assignHint')),
           h('div', { className: 'dw-field' },
             h('label', { className: 'dw-label', htmlFor: 'dsh-work-assignee-kind' }, t('action.assignKindLabel')),
             h('select', { id: 'dsh-work-assignee-kind', className: 'dw-select', value: assignKind, disabled: busyAny, onChange: function (event) { setAssignKind(event.target.value) } },
@@ -1032,106 +1542,130 @@ window.__ModuleLoader__.load({
           ),
           h('div', { className: 'dw-field' },
             h('label', { className: 'dw-label', htmlFor: 'dsh-work-assignee-input' }, t('action.assigneeIdLabel')),
-            h('input', { id: 'dsh-work-assignee-input', className: 'dw-input dw-mono', type: 'text', value: assigneeInput, placeholder: t('action.assigneeIdPlaceholder'), disabled: busyAny || assignKind === 'unassigned', onChange: function (event) { setAssigneeInput(event.target.value) } })
+            h('input', { id: 'dsh-work-assignee-input', className: 'dw-input dw-mono', type: 'text', value: assigneeInput, placeholder: t('action.assigneeIdPlaceholder'), disabled: busyAny || assignKind === 'unassigned', onChange: function (event) { setAssigneeInput(event.target.value) } }),
+            h('p', { className: 'dw-hint' }, t('action.assigneeIdHint'))
           ),
           h('div', { className: 'dw-action-row' },
-            h('button', { type: 'button', className: 'dw-button', disabled: busyAny, 'aria-busy': busy === 'assign' ? 'true' : undefined, onClick: runAssign }, busy === 'assign' ? t('action.working') : t('action.assign'))
+            h('button', { type: 'button', className: 'dw-button', disabled: busyAny, 'aria-busy': busy === 'assign' ? 'true' : undefined, onClick: function () { runAssign() } }, busy === 'assign' ? t('action.working') : t('action.assign'))
           )
-        )
+        ))
       }
 
-      function renderReviewGroup() {
-        return h('div', { className: 'dw-action-group' },
+      if (task.status === 'review' && groups.secondary.indexOf('reject') !== -1 && openAction === 'reject') {
+        actionChildren.push(h('div', { id: 'dsh-work-reject', className: 'dw-action-panel' },
           h('div', { className: 'dw-field' },
             h('label', { className: 'dw-label', htmlFor: 'dsh-work-reject-reason' }, t('action.rejectReasonLabel')),
             h('textarea', { id: 'dsh-work-reject-reason', className: 'dw-textarea', rows: 2, value: rejectReason, placeholder: t('action.rejectReasonPlaceholder'), disabled: busyAny, onChange: function (event) { setRejectReason(event.target.value) } })
           ),
           h('div', { className: 'dw-action-row' },
-            h('button', { type: 'button', className: 'dw-button dw-button--primary', disabled: busyAny, 'aria-busy': busy === 'accept' ? 'true' : undefined, onClick: runAccept }, busy === 'accept' ? t('action.working') : t('action.accept')),
-            h('button', { type: 'button', className: 'dw-button dw-button--danger', disabled: busyAny, 'aria-busy': busy === 'reject' ? 'true' : undefined, onClick: runReject }, busy === 'reject' ? t('action.working') : t('action.reject'))
+            h('button', { type: 'button', className: 'dw-button dw-button--danger', disabled: busyAny, 'aria-busy': busy === 'reject' ? 'true' : undefined, onClick: function () { runReject() } }, busy === 'reject' ? t('action.working') : t('action.rejectTask'))
           )
-        )
+        ))
       }
 
-      function renderUnblockButton() {
-        return h('button', { type: 'button', className: 'dw-button dw-button--primary', disabled: busyAny, 'aria-busy': busy === 'unblock' ? 'true' : undefined, onClick: runUnblock }, busy === 'unblock' ? t('action.working') : t('action.unblock'))
+      if (groups.overflow.indexOf('cancel') !== -1 && openAction === 'cancel') {
+        actionChildren.push(h('div', { id: 'dsh-work-cancel', className: 'dw-action-panel dw-action-panel--confirm', role: 'group', 'aria-label': t('action.cancelOpen') },
+          h('p', { className: 'dw-confirm-title' }, t('action.cancelConfirmTitle')),
+          h('p', { className: 'dw-muted' }, t('action.cancelConfirmBody')),
+          h('div', { className: 'dw-action-row' },
+            h('button', { type: 'button', className: 'dw-button', disabled: busyAny, onClick: function () { setOpenAction('') } }, t('action.cancelKeep')),
+            h('button', { type: 'button', className: 'dw-button dw-button--danger', disabled: busyAny, 'aria-busy': busy === 'cancel' ? 'true' : undefined, onClick: function () { runCancel() } }, busy === 'cancel' ? t('action.working') : t('action.cancel'))
+          )
+        ))
       }
 
-      function renderCancelButton() {
-        return h('button', { type: 'button', className: 'dw-button dw-button--danger', disabled: busyAny, 'aria-busy': busy === 'cancel' ? 'true' : undefined, onClick: runCancel }, busy === 'cancel' ? t('action.working') : t('action.cancel'))
-      }
+      const actionsNode = h('section', { className: 'dw-detail-actions', 'aria-label': t('actions.heading') },
+        h('h3', { className: 'dw-sr-only' }, t('actions.heading')),
+        ...actionChildren
+      )
 
-      const children = [header]
+      const bodyChildren = []
       if (props.error) {
-        children.push(h('div', { className: 'dw-alert', role: 'alert' },
+        bodyChildren.push(h('div', { className: 'dw-alert', role: 'alert' },
           h('span', { className: 'dw-alert-text' }, props.error),
           h('button', { type: 'button', className: 'dw-button dw-button--small', onClick: props.onRetry }, t('retry'))
         ))
       }
-      if (props.loading && !view) children.push(h('p', { className: 'dw-muted' }, t('detail.loading')))
-      children.push(h('div', { className: 'dw-detail-badges' },
-        h('span', { className: 'dw-status' }, t('status.' + task.status)),
-        h('span', { className: 'dw-priority dw-priority--' + priority }, t('priority.' + priority))
-      ))
+      if (props.loading && !view) bodyChildren.push(h('p', { className: 'dw-muted' }, t('detail.loading')))
+
       const metaFacts = [
-        renderFact(t('detail.id'), h('span', { className: 'dw-mono' }, String(task.id))),
-        renderFact(t('detail.revision'), String(typeof task.revision === 'number' ? task.revision : '')),
         renderFact(t('detail.workspace'), formatWorkspace(task.workspace, t)),
         renderFact(t('detail.created'), formatTimestamp(task.createdAt) || t('detail.none')),
         renderFact(t('detail.updated'), formatTimestamp(task.updatedAt) || t('detail.none')),
       ].filter(Boolean)
-      if (task.lastError) metaFacts.push(renderFact(t('detail.lastError'), String(task.lastError)))
-      children.push(h('div', { className: 'dw-facts' }, ...metaFacts))
-      children.push(h('section', { className: 'dw-section' },
+      bodyChildren.push(h('section', { className: 'dw-section' },
         h('h3', { className: 'dw-section-title' }, t('detail.description')),
-        task.description ? h('p', { className: 'dw-description' }, String(task.description)) : h('p', { className: 'dw-muted' }, t('detail.noDescription'))
-      ))
-      children.push(h('section', { className: 'dw-section' },
-        h('h3', { className: 'dw-section-title' }, t('detail.session')),
-        task.sessionId
-          ? h('div', { className: 'dw-session-row' },
-              h('code', { className: 'dw-session-id dw-mono' }, String(task.sessionId)),
-              h('button', { type: 'button', className: 'dw-button dw-button--small', onClick: handleCopySession }, copyState === 'copied' ? t('detail.copied') : copyState === 'failed' ? t('detail.copyFailed') : t('detail.copy'))
-            )
-          : h('p', { className: 'dw-muted' }, t('detail.noSession'))
+        task.description ? h('p', { className: 'dw-description' }, String(task.description)) : h('p', { className: 'dw-muted' }, t('detail.noDescription')),
+        renderFacts(metaFacts)
       ))
 
-      const actionChildren = []
-      if (props.actionError) {
-        actionChildren.push(h('div', { className: 'dw-alert', role: 'alert' },
-          h('span', { className: 'dw-alert-text' }, props.actionError),
-          h('button', { type: 'button', className: 'dw-button dw-button--quiet dw-button--small', onClick: props.onDismissActionError }, t('dismiss'))
+      if (focusRun || task.lastError) {
+        const runChildren = []
+        if (focusRun) {
+          const runStatus = focusRun.status
+          runChildren.push(h('div', { className: 'dw-detail-badges' },
+            h('span', { className: 'dw-status' }, activeRun ? t('detail.activeRun') : t('detail.lastRun')),
+            h('span', { className: 'dw-run-status dw-run-status--' + (RUN_STATUSES.indexOf(runStatus) !== -1 ? runStatus : '') }, runStatusLabel(runStatus, t))
+          ))
+          const runSession = focusRun.sessionId || task.sessionId || ''
+          if (runSession) {
+            runChildren.push(h('div', { className: 'dw-field' },
+              h('span', { className: 'dw-label' }, t('detail.session')),
+              h('div', { className: 'dw-session-row' },
+                h('code', { className: 'dw-session-id dw-mono' }, String(runSession)),
+                copyButton()
+              )
+            ))
+          }
+          const runFacts = [
+            renderFact(t('detail.attempts'), String(typeof task.attempts === 'number' ? task.attempts : 0)),
+            renderFact(t('detail.runId'), h('span', { className: 'dw-mono' }, String(focusRun.id || ''))),
+            renderFact(t('detail.runActor'), formatActor(focusRun.actor, t)),
+            renderFact(t('detail.started'), formatTimestamp(focusRun.startedAt)),
+            renderFact(t('detail.leaseExpires'), focusRun.leaseExpiresAt ? formatTimestamp(focusRun.leaseExpiresAt) : ''),
+            renderFact(t('detail.ended'), focusRun.endedAt ? formatTimestamp(focusRun.endedAt) : ''),
+          ].filter(Boolean)
+          if (runFacts.length) runChildren.push(h('div', { className: 'dw-facts' }, ...runFacts))
+          if (focusRun.error) runChildren.push(h('p', { className: 'dw-error-note' }, String(focusRun.error)))
+          if (focusRun.reason) runChildren.push(h('p', { className: 'dw-error-note' }, String(focusRun.reason)))
+          if (focusRun.summary) runChildren.push(h('p', { className: 'dw-result-summary' }, String(focusRun.summary)))
+        } else {
+          runChildren.push(h('p', { className: 'dw-muted' }, t('detail.noRun')))
+        }
+        if (task.lastError && (!focusRun || (task.lastError !== focusRun.error && task.lastError !== focusRun.reason))) {
+          runChildren.push(h('p', { className: 'dw-error-note' }, String(task.lastError)))
+        }
+        if (runs.length > 1) {
+          runChildren.push(h('div', { className: 'dw-result-block' },
+            h('p', { className: 'dw-result-label' }, t('detail.runs')),
+            h('ol', { className: 'dw-run-list' }, runs.slice().reverse().map(function (run, index) {
+              const runId = run && run.id ? String(run.id) : ''
+              const metaParts = []
+              if (run && run.sessionId) metaParts.push(t('card.session') + ': ' + String(run.sessionId))
+              if (run && typeof run.startedAt === 'number') metaParts.push(formatTimestamp(run.startedAt))
+              if (run && typeof run.endedAt === 'number') metaParts.push(t('detail.ended') + ': ' + formatTimestamp(run.endedAt))
+              const note = run && (run.error || run.reason || run.summary)
+              const status = run && run.status ? String(run.status) : ''
+              return h('li', { key: runId || 'run-' + index, className: 'dw-run' + (task.activeRunId && run && run.id === task.activeRunId ? ' dw-run--active' : '') },
+                h('div', { className: 'dw-run-head' },
+                  h('span', { className: 'dw-run-id dw-mono' }, runId),
+                  h('span', { className: 'dw-run-status dw-run-status--' + status }, runStatusLabel(status, t))
+                ),
+                metaParts.length ? h('div', { className: 'dw-run-meta' }, metaParts.join(' · ')) : null,
+                note ? h('div', { className: 'dw-run-note' }, String(note)) : null
+              )
+            }))
+          ))
+        }
+        bodyChildren.push(h('section', { className: 'dw-section' },
+          h('h3', { className: 'dw-section-title' }, t('detail.run')),
+          ...runChildren
         ))
       }
-      if (inputError) actionChildren.push(h('p', { className: 'dw-inline-error', role: 'alert' }, inputError))
-      if (props.notice) actionChildren.push(h('p', { className: 'dw-notice', role: 'status' }, props.notice))
-      if (!hasActions) {
-        actionChildren.push(h('p', { className: 'dw-muted' }, t('detail.noActions')))
-      } else {
-        const groups = []
-        if (caps.runNew || caps.runSession) groups.push(renderRunGroup())
-        if (caps.assign) groups.push(renderAssignGroup())
-        if (caps.accept || caps.reject) groups.push(renderReviewGroup())
-        if (caps.unblock && caps.cancel) {
-          groups.push(h('div', { className: 'dw-action-group' },
-            h('div', { className: 'dw-action-row' }, renderUnblockButton(), renderCancelButton())
-          ))
-        } else {
-          if (caps.unblock) groups.push(h('div', { className: 'dw-action-group' }, h('div', { className: 'dw-action-row' }, renderUnblockButton())))
-          if (caps.cancel) groups.push(h('div', { className: 'dw-action-group' }, h('div', { className: 'dw-action-row' }, renderCancelButton())))
-        }
-        actionChildren.push(h('div', { className: 'dw-actions-body', 'aria-busy': busyAny ? 'true' : undefined }, ...groups))
-      }
-      children.push(h('section', { className: 'dw-section dw-actions' },
-        h('h3', { className: 'dw-section-title' }, t('actions.heading')),
-        ...actionChildren
-      ))
 
       const result = isObject(task.result) ? task.result : null
-      const resultChildren = []
-      if (!result) {
-        resultChildren.push(h('p', { className: 'dw-muted' }, t('detail.noResult')))
-      } else {
+      if (result) {
+        const resultChildren = []
         if (result.summary) resultChildren.push(h('p', { className: 'dw-result-summary' }, String(result.summary)))
         const resultFacts = [
           result.completedAt ? renderFact(t('detail.completed'), formatTimestamp(result.completedAt)) : null,
@@ -1152,72 +1686,21 @@ window.__ModuleLoader__.load({
             ? h('ul', { className: 'dw-list' }, result.artifacts.map(function (artifact, index) { return h('li', { key: 'artifact-' + index, className: 'dw-result-item dw-mono' }, formatArtifact(artifact)) }))
             : h('p', { className: 'dw-muted' }, t('detail.noArtifacts'))
         ))
-      }
-      children.push(h('section', { className: 'dw-section' },
-        h('h3', { className: 'dw-section-title' }, t('detail.result')),
-        ...resultChildren
-      ))
-
-      const focusFacts = focusRun ? [
-        renderFact(t('detail.runId'), h('span', { className: 'dw-mono' }, String(focusRun.id))),
-        renderFact(t('detail.session'), focusRun.sessionId ? h('span', { className: 'dw-mono' }, String(focusRun.sessionId)) : ''),
-        renderFact(t('detail.runActor'), formatActor(focusRun.actor, t)),
-        renderFact(t('detail.started'), formatTimestamp(focusRun.startedAt)),
-        focusRun.leaseExpiresAt ? renderFact(t('detail.leaseExpires'), formatTimestamp(focusRun.leaseExpiresAt)) : null,
-        focusRun.endedAt ? renderFact(t('detail.ended'), formatTimestamp(focusRun.endedAt)) : null,
-      ].filter(Boolean) : []
-      const runChildren = []
-      if (props.loading && !view) {
-        runChildren.push(h('p', { className: 'dw-muted' }, t('detail.loading')))
-      } else if (!focusRun) {
-        runChildren.push(h('p', { className: 'dw-muted' }, t('detail.noRun')))
-      } else {
-        runChildren.push(h('div', { className: 'dw-detail-badges' },
-          h('span', { className: 'dw-status' }, activeRun ? t('detail.activeRun') : t('detail.lastRun')),
-          h('span', { className: 'dw-run-status dw-run-status--' + (RUN_STATUSES.indexOf(focusRun.status) !== -1 ? focusRun.status : '') }, RUN_STATUSES.indexOf(focusRun.status) !== -1 ? t('run.status.' + focusRun.status) : String(focusRun.status || ''))
-        ))
-        if (focusFacts.length) runChildren.push(h('div', { className: 'dw-facts' }, ...focusFacts))
-        if (focusRun.error) runChildren.push(h('p', { className: 'dw-error-note' }, String(focusRun.error)))
-        if (focusRun.reason) runChildren.push(h('p', { className: 'dw-error-note' }, String(focusRun.reason)))
-        if (focusRun.summary) runChildren.push(h('p', { className: 'dw-result-summary' }, String(focusRun.summary)))
-      }
-      children.push(h('section', { className: 'dw-section' },
-        h('h3', { className: 'dw-section-title' }, t('detail.run')),
-        ...runChildren
-      ))
-
-      if (runs.length > 0) {
-        children.push(h('section', { className: 'dw-section' },
-          h('h3', { className: 'dw-section-title' }, t('detail.runs')),
-          h('ol', { className: 'dw-run-list' }, runs.slice().reverse().map(function (run, index) {
-            const runId = run && run.id ? String(run.id) : ''
-            const metaParts = []
-            if (run && run.sessionId) metaParts.push(t('card.session') + ': ' + String(run.sessionId))
-            if (run && typeof run.startedAt === 'number') metaParts.push(formatTimestamp(run.startedAt))
-            if (run && typeof run.endedAt === 'number') metaParts.push(t('detail.ended') + ': ' + formatTimestamp(run.endedAt))
-            const note = run && (run.error || run.reason || run.summary)
-            const runStatus = run && run.status ? String(run.status) : ''
-            return h('li', { key: runId || 'run-' + index, className: 'dw-run' + (task.activeRunId && run && run.id === task.activeRunId ? ' dw-run--active' : '') },
-              h('div', { className: 'dw-run-head' },
-                h('span', { className: 'dw-run-id dw-mono' }, runId),
-                h('span', { className: 'dw-run-status dw-run-status--' + runStatus }, RUN_STATUSES.indexOf(runStatus) !== -1 ? t('run.status.' + runStatus) : runStatus)
-              ),
-              metaParts.length ? h('div', { className: 'dw-run-meta' }, metaParts.join(' · ')) : null,
-              note ? h('div', { className: 'dw-run-note' }, String(note)) : null
-            )
-          }))
+        bodyChildren.push(h('section', { className: 'dw-section' },
+          h('h3', { className: 'dw-section-title' }, t('detail.result')),
+          ...resultChildren
         ))
       }
 
-      const eventChildren = []
+      const activityChildren = []
       if (events.length === 0) {
-        eventChildren.push(h('p', { className: 'dw-muted' }, t('detail.noEvents')))
+        activityChildren.push(h('p', { className: 'dw-muted' }, t('detail.noEvents')))
       } else {
         if (events.length > MAX_EVENTS) {
-          eventChildren.push(h('p', { className: 'dw-hint' }, t('detail.eventsMore').replace('{shown}', String(MAX_EVENTS)).replace('{total}', String(events.length))))
+          activityChildren.push(h('p', { className: 'dw-hint' }, t('detail.eventsMore').replace('{shown}', String(MAX_EVENTS)).replace('{total}', String(events.length))))
         }
         const shownEvents = events.slice(Math.max(0, events.length - MAX_EVENTS)).reverse()
-        eventChildren.push(h('ul', { className: 'dw-event-list' }, shownEvents.map(function (event, index) {
+        activityChildren.push(h('ul', { className: 'dw-event-list' }, shownEvents.map(function (event, index) {
           const dataText = summarizeEventData(event)
           const eventType = event && typeof event.type === 'string' ? event.type : ''
           const seqText = event && event.seq !== undefined ? '#' + String(event.seq) : ''
@@ -1232,12 +1715,19 @@ window.__ModuleLoader__.load({
           )
         })))
       }
-      children.push(h('section', { className: 'dw-section' },
-        h('h3', { className: 'dw-section-title' }, t('detail.events')),
-        ...eventChildren
+      bodyChildren.push(h('details', { className: 'dw-section dw-activity' },
+        h('summary', { className: 'dw-activity-summary', 'aria-label': t('detail.activitySummary').replace('{count}', String(events.length)) },
+          h('span', { className: 'dw-activity-title' }, t('detail.activity')),
+          h('span', { className: 'dw-activity-count' }, String(events.length))
+        ),
+        h('div', { className: 'dw-activity-body' }, ...activityChildren)
       ))
 
-      return h('aside', { className: 'dw-detail', 'aria-label': t('detail.title') }, ...children)
+      return h('aside', { className: 'dw-detail', 'aria-label': t('detail.title') },
+        header,
+        actionsNode,
+        h('div', { className: 'dw-detail-scroll' }, ...bodyChildren)
+      )
     }
 
     function WorkBoardPage(props) {
@@ -1247,9 +1737,14 @@ window.__ModuleLoader__.load({
       const mountedRef = React.useRef(true)
       const busyRef = React.useRef(false)
       const stateSeqRef = React.useRef(0)
+      const newTaskButtonRef = React.useRef(null)
+      const sheetReturnRef = React.useRef(null)
+      const inspectorReturnRef = React.useRef(null)
       const [snapshot, setSnapshot] = React.useState(null)
       const [loading, setLoading] = React.useState(true)
       const [stateError, setStateError] = React.useState('')
+      const [filter, setFilter] = React.useState('active')
+      const [sheetOpen, setSheetOpen] = React.useState(false)
       const [selectedId, setSelectedId] = React.useState(null)
       const [detail, setDetail] = React.useState(null)
       const [detailLoading, setDetailLoading] = React.useState(false)
@@ -1311,6 +1806,70 @@ window.__ModuleLoader__.load({
         return function () { cancelled = true }
       }, [selectedId, selectedRevision, detailTick])
 
+      function currentOpener() {
+        if (typeof document === 'undefined' || !document) return null
+        const active = document.activeElement
+        if (!active || active === document.body || active === document.documentElement) return null
+        return active
+      }
+
+      function openSheet() {
+        sheetReturnRef.current = currentOpener()
+        setFormError('')
+        setSheetOpen(true)
+      }
+
+      function closeSheet() {
+        setSheetOpen(false)
+        setFormError('')
+        const opener = sheetReturnRef.current
+        sheetReturnRef.current = null
+        restoreFocus(opener, newTaskButtonRef.current)
+      }
+
+      function handleSelect(taskId) {
+        if (!taskId || taskId === selectedId) return
+        inspectorReturnRef.current = currentOpener()
+        setSelectedId(taskId)
+        setDetail(null)
+        setDetailError('')
+        setActionError('')
+        setNotice('')
+      }
+
+      function handleCloseDetail() {
+        setSelectedId(null)
+        setDetail(null)
+        setDetailError('')
+        setActionError('')
+        setNotice('')
+        const opener = inspectorReturnRef.current
+        inspectorReturnRef.current = null
+        restoreFocus(opener, newTaskButtonRef.current)
+      }
+
+      function changeFilter(key) {
+        if (key === filter) return
+        setFilter(key)
+        if (!selectedId) return
+        const selected = tasks.find(function (task) { return task && task.id === selectedId })
+        if (!selected || !statusInFilter(selected.status, key)) handleCloseDetail()
+      }
+
+      React.useEffect(function () {
+        if (typeof document === 'undefined' || !document || typeof document.addEventListener !== 'function') return undefined
+        function onKeyDown(event) {
+          if (!event || event.key !== 'Escape' || event.defaultPrevented) return
+          const target = escapeAction({ sheetOpen: sheetOpen, inspectorOpen: !!selectedId, busy: busy })
+          if (!target) return
+          if (typeof event.preventDefault === 'function') event.preventDefault()
+          if (target === 'sheet') closeSheet()
+          else handleCloseDetail()
+        }
+        document.addEventListener('keydown', onKeyDown)
+        return function () { document.removeEventListener('keydown', onKeyDown) }
+      }, [sheetOpen, selectedId, busy])
+
       function refreshAll() {
         setDetailTick(function (count) { return count + 1 })
         return fetchState()
@@ -1340,6 +1899,19 @@ window.__ModuleLoader__.load({
             if (!outcome.skipped) setFormError(outcome.error || tRef.current('error.unknown'))
             return false
           }
+          const view = outcome.result && outcome.result.view ? outcome.result.view : null
+          const createdTask = view && view.task && typeof view.task.id === 'string' ? view.task : null
+          setFilter('active')
+          if (createdTask) {
+            setSelectedId(createdTask.id)
+            setDetail(view)
+            setDetailError('')
+            setActionError('')
+            setNotice(tRef.current('action.created'))
+            inspectorReturnRef.current = newTaskButtonRef.current
+          }
+          sheetReturnRef.current = newTaskButtonRef.current
+          closeSheet()
           return true
         })
       }
@@ -1348,36 +1920,26 @@ window.__ModuleLoader__.load({
         setActionError('')
         setNotice('')
         return performAction(key, runFactory).then(function (outcome) {
-          if (!mountedRef.current) return
+          if (!mountedRef.current) return outcome
           if (!outcome.ok) {
             if (!outcome.skipped) setActionError(outcome.error || tRef.current('error.unknown'))
-            return
+            return outcome
           }
+          const nextFilter = filterAfterAction(key)
+          if (nextFilter) setFilter(nextFilter)
           const text = typeof message === 'function' ? message(outcome.result) : (message || tRef.current('action.done'))
           setNotice(text || tRef.current('action.done'))
+          return outcome
         })
       }
 
-      function handleSelect(taskId) {
-        if (!taskId || taskId === selectedId) return
-        setSelectedId(taskId)
-        setDetail(null)
-        setDetailError('')
-        setActionError('')
-        setNotice('')
-      }
-
-      function handleCloseDetail() {
-        setSelectedId(null)
-        setDetail(null)
-        setDetailError('')
-        setActionError('')
-        setNotice('')
-      }
-
-      const stats = computeStats(tasks)
+      const counts = filterCounts(tasks)
       const boardName = snapshot && snapshot.board && typeof snapshot.board.name === 'string' ? snapshot.board.name : ''
       const detailView = detail && detail.task && detail.task.id === selectedId ? detail : null
+      const visibleTasks = tasksForFilter(tasks, filter)
+      const visibleStatuses = statusesForFilter(filter)
+      const filterEmpty = tasks.length > 0 && visibleTasks.length === 0
+      const emptyFilterKey = filter === 'completed' ? 'completed' : 'active'
 
       return h('div', { className: 'dw-root' },
         h('div', { className: 'dw-page' },
@@ -1387,18 +1949,36 @@ window.__ModuleLoader__.load({
               h('h1', { className: 'dw-title' }, t('title')),
               h('p', { className: 'dw-subtitle' }, t('subtitle'))
             ),
-            h('div', { className: 'dw-stats', 'aria-label': t('stats.total') },
-              h('span', { className: 'dw-stat dw-stat--total' },
-                h('strong', { className: 'dw-stat-value' }, String(stats.total)), ' ', t('stats.total')
-              ),
-              STATUSES.map(function (status) {
-                return h('span', { key: status, className: 'dw-stat' },
-                  h('span', { className: 'dw-lane-dot dw-lane-dot--' + status, 'aria-hidden': 'true' }),
-                  h('strong', { className: 'dw-stat-value' }, String(stats[status])), ' ', t('status.' + status)
+            h('div', { className: 'dw-header-actions' },
+              h('button', {
+                type: 'button',
+                ref: newTaskButtonRef,
+                className: 'dw-button dw-button--primary dw-button--new',
+                'aria-haspopup': 'dialog',
+                onClick: openSheet,
+              }, t('form.heading'))
+            )
+          ),
+          snapshot ? h('div', { className: 'dw-toolbar' },
+            h('div', { className: 'dw-filter', role: 'group', 'aria-label': t('filter.label') },
+              FILTERS.map(function (key) {
+                const label = t('filter.' + key)
+                const count = counts[key]
+                const aria = t('filter.accessible').replace('{label}', label).replace('{count}', String(count))
+                return h('button', {
+                  key: key,
+                  type: 'button',
+                  className: 'dw-filter-button',
+                  'aria-pressed': filter === key ? 'true' : 'false',
+                  'aria-label': aria,
+                  onClick: function () { changeFilter(key) },
+                },
+                  h('span', { className: 'dw-filter-label' }, label),
+                  h('span', { className: 'dw-filter-count' }, String(count))
                 )
               })
             )
-          ),
+          ) : null,
           stateError && snapshot ? h('div', { className: 'dw-alert dw-alert--banner', role: 'alert' },
             h('span', { className: 'dw-alert-text' }, stateError),
             h('span', { className: 'dw-alert-actions' },
@@ -1406,14 +1986,6 @@ window.__ModuleLoader__.load({
               h('button', { type: 'button', className: 'dw-button dw-button--quiet dw-button--small', onClick: function () { setStateError('') }, 'aria-label': t('dismiss') }, t('dismiss'))
             )
           ) : null,
-          snapshot ? h(CreateTaskForm, {
-            t: t,
-            workspaces: workspaces,
-            busy: busy,
-            error: formError,
-            onCreate: handleCreate,
-            onDismissError: function () { setFormError('') },
-          }) : null,
           loading && !snapshot ? h('p', { className: 'dw-loading', role: 'status' }, t('loading')) : null,
           !loading && !snapshot && stateError ? h('div', { className: 'dw-error-panel', role: 'alert' },
             h('h2', { className: 'dw-error-title' }, t('error.load')),
@@ -1422,13 +1994,20 @@ window.__ModuleLoader__.load({
               h('button', { type: 'button', className: 'dw-button dw-button--primary', onClick: function () { fetchState({ initial: true }) } }, t('retry'))
             )
           ) : null,
-          snapshot ? h('div', null,
-            tasks.length === 0 ? h('div', { className: 'dw-empty' },
-              h('h2', { className: 'dw-empty-title' }, t('empty.title')),
-              h('p', { className: 'dw-empty-body' }, t('empty.body'))
-            ) : null,
-            h('div', { className: 'dw-body' + (selectedId ? ' dw-body--detail' : '') },
-              h(TaskBoard, { t: t, tasks: tasks, selectedId: selectedId, onSelect: handleSelect }),
+          snapshot ? (
+            tasks.length === 0 || filterEmpty ? h('div', { className: 'dw-empty' },
+              h('h2', { className: 'dw-empty-title' }, tasks.length === 0 ? t('empty.title') : t('empty.' + emptyFilterKey + '.title')),
+              h('p', { className: 'dw-empty-body' }, tasks.length === 0 ? t('empty.body') : t('empty.' + emptyFilterKey + '.body')),
+              h('div', { className: 'dw-empty-actions' },
+                tasks.length === 0
+                  ? h('button', { type: 'button', className: 'dw-button dw-button--new', onClick: openSheet }, t('empty.cta'))
+                  : h('button', { type: 'button', className: 'dw-button', onClick: function () { setFilter(emptyFilterKey === 'active' ? 'completed' : 'active') } }, t('empty.' + emptyFilterKey + '.cta'))
+              )
+            ) : h('div', { className: 'dw-body' + (selectedId ? ' dw-body--detail' : '') },
+              h('div', { className: 'dw-board' },
+                h(TaskBoard, { t: t, tasks: visibleTasks, statuses: visibleStatuses, selectedId: selectedId, onSelect: handleSelect })
+              ),
+              selectedId ? h('div', { className: 'dw-scrim', 'aria-hidden': 'true', onClick: handleCloseDetail }) : null,
               selectedId ? h(TaskDetail, {
                 key: selectedId,
                 t: t,
@@ -1446,7 +2025,16 @@ window.__ModuleLoader__.load({
                 onDismissActionError: function () { setActionError('') },
               }) : null
             )
-          ) : null
+          ) : null,
+          sheetOpen ? h(NewTaskSheet, {
+            t: t,
+            workspaces: workspaces,
+            busy: busy,
+            error: formError,
+            onCreate: handleCreate,
+            onCancel: closeSheet,
+            onDismissError: function () { setFormError('') },
+          }) : null
         )
       )
     }
@@ -1510,6 +2098,9 @@ window.__ModuleLoader__.load({
       PRIORITIES: PRIORITIES,
       RUN_STATUSES: RUN_STATUSES,
       ACTIONS_BY_STATUS: ACTIONS_BY_STATUS,
+      FILTERS: FILTERS,
+      FILTER_STATUSES: FILTER_STATUSES,
+      FILTER_AFTER_ACTION: FILTER_AFTER_ACTION,
       EN: EN_DICT,
       ZH: ZH_DICT,
       CSS: CSS,
@@ -1531,6 +2122,18 @@ window.__ModuleLoader__.load({
       actionsForStatus: actionsForStatus,
       capabilities: capabilities,
       computeStats: computeStats,
+      filterCounts: filterCounts,
+      statusesForFilter: statusesForFilter,
+      statusInFilter: statusInFilter,
+      tasksForFilter: tasksForFilter,
+      filterAfterAction: filterAfterAction,
+      normalizeAssigneeKind: normalizeAssigneeKind,
+      assignedSessionId: assignedSessionId,
+      primaryActionForStatus: primaryActionForStatus,
+      actionGroupsForTask: actionGroupsForTask,
+      escapeAction: escapeAction,
+      focusElement: focusElement,
+      restoreFocus: restoreFocus,
       formatActor: formatActor,
       formatAssignee: formatAssignee,
       formatWorkspace: formatWorkspace,
@@ -1545,6 +2148,7 @@ window.__ModuleLoader__.load({
       TaskBoard: TaskBoard,
       TaskCard: TaskCard,
       CreateTaskForm: CreateTaskForm,
+      NewTaskSheet: NewTaskSheet,
       WorkBoardIcon: WorkBoardIcon,
     }
 

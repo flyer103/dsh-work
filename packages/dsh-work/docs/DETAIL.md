@@ -6,20 +6,40 @@ The client half of `@flyer103/dsh-work` adds a **Work board** entry to the DSH s
 
 Open the **Work board** entry in the sidebar. The panel polls `GET /dsh-work/api/state` every 3 seconds while it is mounted. Board data lives in `$DSH_HOME/dsh-work/board.json` (or the configured `dataDir`); the UI never edits that file directly.
 
-## What the UI does
+## Layout and interaction
 
-- **Header and stats:** shows the board name and task counts by status.
-- **New task:** title (required), description, priority (`low`, `normal`, `high`, `urgent`), and an optional workspace from the host workspace list.
-- **Lanes:** `open`, `in_progress`, `review`, `blocked`, `done`, `cancelled`. Cards show title, priority, assignee, session id, and attempts.
-- **Task detail:** click a card to read description, active or last run, run history, result summary, evidence, artifacts, compact event history, and the session id with a Copy button.
-- **Actions by status:**
-  - `open`: Run in new session, Run in existing session (with a session id), Assign to an agent or session, Cancel.
-  - `review`: Accept, Reject (with an optional reason).
-  - `blocked`: Unblock, Cancel.
-  - `in_progress`: Cancel.
+- **Header:** board eyebrow, title, subtitle, and one primary **New task** button. The new-task form is not shown until invoked.
+- **Filter:** a segmented control with **Active** (default: `open`, `in_progress`, `review`, `blocked`), **Completed** (`done`, `cancelled`), and **All** (all six lanes). Counts update live from the board state and are included in each button's accessible label. Lane headers also carry their own counts; there are no decorative stat pills.
+- **Board:** the selected filter's lanes never wrap onto a second row. Lanes keep a ~248px minimum width and scroll horizontally inside the lane strip when needed. Cards are selection buttons (`aria-pressed`, not checkboxes) showing the title, priority, assignee when assigned, and a visible selected marker. Session ids, attempts, and run details live in the inspector. A completely empty board shows a **New task** call to action; empty lanes show a quiet single-line state when other tasks exist.
+- **New task sheet:** the header button opens a modal dialog (`role=dialog`, `aria-modal`, labelled heading) over the board: title (required, autofocus), description, priority, optional workspace, and a sticky footer with **Cancel** and **Create task**. Escape closes only when not submitting; the backdrop closes when idle. Tab focus is kept inside the dialog. On success the sheet closes, the Active filter is applied, the created task is selected, and its inspector opens. Focus returns to the invoking **New task** button (or the header button after creation).
+- **Inspector:** owns its scroll; the header and action area stay at the top while the body scrolls independently. The header shows status, priority, title, task id/revision, and Close. Sections are Description (with workspace/created/updated facts), Run when a run or error exists (active/last run status, session id with Copy feedback, attempts, run id/actor/timestamps, lease expiry, error/block reason, compact newest-first history when there are multiple runs), Result when present (summary, acceptance/rejection details, evidence, artifacts), and Activity as a native `<details>` collapsed by default with an event count and human-readable rows.
+- **Progressive actions:** the inspector shows at most one primary action per status and reveals secondary/overflow forms only after the user chooses them.
+  - `open` unassigned: **Run in new session**; secondary **Run in existing session…** (reveals session id + Run); overflow **Assign…** (kind/id form including **Unassigned**, with the hint that assigning does not start the task) and **Cancel task…**.
+  - `open` assigned to an agent/session: **Run in assigned session** (starts in the assignee's session id); same secondary/overflow. `open` assigned to a human: no run action, a note explains reassignment, and only overflow Assign/Cancel are offered.
+  - `in_progress`: no primary; shows the active run and Copy session id; overflow Cancel.
+  - `review`: **Accept**; secondary **Reject…** reveals the reason field and **Reject task**.
+  - `blocked`: **Unblock**; overflow Cancel.
   - `done` / `cancelled`: no actions.
+  - **Cancel task…** always opens an inline confirmation (**Keep task** / **Cancel task**) before calling the API.
+- **After actions:** the board state and open inspector refresh while retaining selection. The filter switches to Completed after accept/cancel and to Active after create/start/reject/unblock; assign keeps the current filter.
 
-Buttons are disabled while a request is pending. Every successful action refreshes the board and the open detail pane. Request errors appear as a dismissible banner; a board load failure offers a retry. The UI has no iframe or shadow DOM and uses DSH theme tokens (`--dsw-alias-*`) with fallback colors.
+## Keyboard, errors, and status
+
+- Escape closes the new-task sheet first (unless it is submitting); otherwise it closes the inspector. Focus returns to the control that opened the sheet or inspector, falling back to the header **New task** button.
+- Cards are focusable buttons; the filter is a group of `aria-pressed` buttons; disclosures use buttons with `aria-expanded` and Activity uses native `<details>`. Focus-visible rings use the DSH accent token. Reduced-motion disables transitions and animation.
+- Buttons are disabled with `aria-busy` while a request is pending. Request errors appear as a dismissible `role=alert` banner (and the sheet has its own alert); board load failure offers a retry. Copy session id changes the button text to Copied/Copy failed and announces the result through a `role=status` live region.
+- Status is always conveyed by text labels alongside lane dots or priority tags, never by color alone.
+
+## Responsive behavior
+
+All sizes use rem sizing, flexible heights, and wrapping; horizontal scrolling is confined to the lane strip and the filter control, never the page.
+
+| Width | Behavior |
+| --- | --- |
+| `>= 1280px` | Board and a 380px inspector pane sit side by side; lanes stay in one row and scroll inside the strip when needed. The new-task sheet is centered at 560px max. |
+| `<= 1279px` | The inspector overlays from the trailing edge (max 420px / 92vw) above a quiet scrim; the board keeps its width. |
+| `<= 899px` | Header stacks; lanes stack vertically at full width; the inspector becomes a full-width overlay; form columns stack; the filter scrolls horizontally if needed. |
+| `<= 559px` | The new-task sheet is full width; actions and form fields wrap without overflow. |
 
 ## API calls
 
@@ -38,5 +58,6 @@ Every request carries `x-dsh-work: 1`; POST requests send JSON with `content-typ
 - **No session navigation:** the UI shows the session id and can copy it, but does not open or switch DSH sessions; DSH has no verified client API used here for that.
 - **Untrusted task text:** titles, descriptions, comments, evidence, and event data are rendered as text, never as HTML or code.
 - **No dependency on protocol packages:** the client bundle requires only the platform `react` seed module and uses plain `fetch`.
+- **Client tests are contract tests:** `test/client.test.mjs` verifies helpers, payloads, locale keys, and source/CSS structure with stub React/fetch; it does not render the UI in a browser.
 
-See the repository `docs/DESIGN.md` for the shared protocol and host contract.
+See the repository `docs/DESIGN.md` for the shared protocol and host contract and `docs/UX-DESIGN.md` for the interaction redesign specification.

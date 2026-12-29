@@ -128,7 +128,7 @@ test('locale dictionaries are complete and cover every referenced UI key', () =>
   const enKeys = Object.keys(api.EN).sort()
   const zhKeys = Object.keys(api.ZH).sort()
   assert.deepEqual(enKeys, zhKeys)
-  assert.ok(enKeys.length > 80)
+  assert.ok(enKeys.length > 120)
   for (const key of enKeys) {
     assert.equal(typeof api.EN[key], 'string', 'EN ' + key)
     assert.equal(typeof api.ZH[key], 'string', 'ZH ' + key)
@@ -138,6 +138,10 @@ test('locale dictionaries are complete and cover every referenced UI key', () =>
   for (const key of ['panel', 'title', 'subtitle', 'loading', 'retry', 'dismiss', 'form.titleRequired', 'detail.copy', 'action.newSession', 'action.accept', 'action.reject', 'action.unblock', 'action.cancel']) {
     assert.ok(enKeys.includes(key), 'missing ' + key)
     assert.notEqual(api.EN[key], api.ZH[key])
+  }
+  for (const key of ['filter.label', 'filter.active', 'filter.completed', 'filter.all', 'filter.accessible', 'empty.cta', 'card.selected', 'card.accessible', 'form.cancel', 'detail.copySession', 'detail.copiedLabel', 'detail.attempts', 'detail.activity', 'detail.activitySummary', 'actions.more', 'action.assignedSession', 'action.runExistingOpen', 'action.sessionHint', 'action.assignOpen', 'action.assignHint', 'action.assigneeIdHint', 'action.assignedHumanNote', 'action.rejectOpen', 'action.rejectTask', 'action.cancelOpen', 'action.cancelConfirmTitle', 'action.cancelConfirmBody', 'action.cancelKeep']) {
+    assert.ok(enKeys.includes(key), 'missing ' + key)
+    assert.notEqual(api.EN[key], api.ZH[key], key + ' should be localized')
   }
   for (const status of api.STATUSES) assert.ok(enKeys.includes('status.' + status))
   for (const priority of api.PRIORITIES) assert.ok(enKeys.includes('priority.' + priority))
@@ -302,6 +306,144 @@ test('status to actions mapping matches the board contract', () => {
   assert.deepEqual(api.capabilities('done'), { runNew: false, runSession: false, assign: false, accept: false, reject: false, unblock: false, cancel: false })
   assert.deepEqual(api.capabilities('cancelled'), { runNew: false, runSession: false, assign: false, accept: false, reject: false, unblock: false, cancel: false })
   assert.equal(new Set(api.STATUSES).size, 6)
+})
+
+test('filter groups, live counts, and post-action filter switching', () => {
+  const { mod } = loadClient()
+  const api = mod.__internals
+  assert.deepEqual(Array.from(api.FILTERS), ['active', 'completed', 'all'])
+  assert.deepEqual(api.statusesForFilter('active'), ['open', 'in_progress', 'review', 'blocked'])
+  assert.deepEqual(api.statusesForFilter('completed'), ['done', 'cancelled'])
+  assert.deepEqual(api.statusesForFilter('all'), Array.from(api.STATUSES))
+  assert.deepEqual(api.statusesForFilter('unknown'), [])
+  const tasks = [
+    { id: 't1', status: 'open', priority: 'normal' },
+    { id: 't2', status: 'in_progress', priority: 'normal' },
+    { id: 't3', status: 'review', priority: 'normal' },
+    { id: 't4', status: 'blocked', priority: 'normal' },
+    { id: 't5', status: 'done', priority: 'normal' },
+    { id: 't6', status: 'cancelled', priority: 'normal' },
+    { id: 't7', status: 'weird', priority: 'normal' },
+    null,
+  ]
+  assert.deepEqual(api.filterCounts(tasks), { active: 4, completed: 2, all: 6 })
+  assert.deepEqual(api.tasksForFilter(tasks, 'active').map((task) => task.id), ['t1', 't2', 't3', 't4'])
+  assert.deepEqual(api.tasksForFilter(tasks, 'completed').map((task) => task.id), ['t5', 't6'])
+  assert.equal(api.tasksForFilter(tasks, 'all').length, 6)
+  assert.equal(api.statusInFilter('open', 'active'), true)
+  assert.equal(api.statusInFilter('done', 'active'), false)
+  assert.equal(api.statusInFilter('done', 'all'), true)
+  assert.equal(api.filterAfterAction('create'), 'active')
+  assert.equal(api.filterAfterAction('run-new'), 'active')
+  assert.equal(api.filterAfterAction('run-assigned'), 'active')
+  assert.equal(api.filterAfterAction('run-session'), 'active')
+  assert.equal(api.filterAfterAction('start'), 'active')
+  assert.equal(api.filterAfterAction('reject'), 'active')
+  assert.equal(api.filterAfterAction('unblock'), 'active')
+  assert.equal(api.filterAfterAction('accept'), 'completed')
+  assert.equal(api.filterAfterAction('cancel'), 'completed')
+  assert.equal(api.filterAfterAction('assign'), null)
+  assert.equal(api.filterAfterAction('unknown'), null)
+})
+
+test('primary actions and progressive disclosure follow the status matrix', () => {
+  const { mod } = loadClient()
+  const api = mod.__internals
+  const cases = [
+    { status: 'open', assignee: { kind: 'unassigned' }, primary: 'run-new', secondary: ['run-session'], overflow: ['assign', 'cancel'] },
+    { status: 'open', assignee: undefined, primary: 'run-new', secondary: ['run-session'], overflow: ['assign', 'cancel'] },
+    { status: 'open', assignee: { kind: 'agent', id: 's1' }, primary: 'run-assigned', secondary: ['run-session'], overflow: ['assign', 'cancel'] },
+    { status: 'open', assignee: { kind: 'session', id: ' s2 ' }, primary: 'run-assigned', secondary: ['run-session'], overflow: ['assign', 'cancel'] },
+    { status: 'open', assignee: { kind: 'human', id: 'h1' }, primary: null, secondary: [], overflow: ['assign', 'cancel'] },
+    { status: 'in_progress', assignee: { kind: 'agent', id: 's1' }, primary: null, secondary: [], overflow: ['cancel'] },
+    { status: 'review', assignee: { kind: 'unassigned' }, primary: 'accept', secondary: ['reject'], overflow: [] },
+    { status: 'blocked', assignee: { kind: 'unassigned' }, primary: 'unblock', secondary: [], overflow: ['cancel'] },
+    { status: 'done', assignee: { kind: 'unassigned' }, primary: null, secondary: [], overflow: [] },
+    { status: 'cancelled', assignee: { kind: 'unassigned' }, primary: null, secondary: [], overflow: [] },
+  ]
+  for (const entry of cases) {
+    const label = entry.status + ':' + api.normalizeAssigneeKind(entry.assignee)
+    assert.equal(api.primaryActionForStatus(entry.status, entry.assignee), entry.primary, label + ' primary')
+    assert.deepEqual(api.actionGroupsForTask({ status: entry.status, assignee: entry.assignee }), {
+      primary: entry.primary ? [entry.primary] : [],
+      secondary: entry.secondary,
+      overflow: entry.overflow,
+    }, label + ' groups')
+  }
+  assert.equal(api.primaryActionForStatus('unknown', { kind: 'unassigned' }), null)
+  assert.equal(api.primaryActionForStatus('open', null), 'run-new')
+  assert.equal(api.normalizeAssigneeKind(null), 'unassigned')
+  assert.equal(api.normalizeAssigneeKind({ kind: '' }), 'unassigned')
+  assert.equal(api.normalizeAssigneeKind({ kind: 'human' }), 'human')
+  assert.equal(api.assignedSessionId({ kind: 'agent', id: '  a1  ' }), 'a1')
+  assert.equal(api.assignedSessionId({ kind: 'session', id: 's1' }), 's1')
+  assert.equal(api.assignedSessionId({ kind: 'human', id: 'h1' }), '')
+  assert.equal(api.assignedSessionId({ kind: 'unassigned' }), '')
+  assert.equal(api.assignedSessionId(null), '')
+})
+
+test('escape, focus, and modal disclosure helpers are pure and tolerant', () => {
+  const { mod } = loadClient()
+  const api = mod.__internals
+  assert.equal(api.escapeAction({ sheetOpen: true, inspectorOpen: true, busy: '' }), 'sheet')
+  assert.equal(api.escapeAction({ sheetOpen: true, inspectorOpen: true, busy: 'create' }), null)
+  assert.equal(api.escapeAction({ sheetOpen: true, inspectorOpen: true, busy: 'accept' }), 'sheet')
+  assert.equal(api.escapeAction({ sheetOpen: false, inspectorOpen: true, busy: 'accept' }), 'inspector')
+  assert.equal(api.escapeAction({ sheetOpen: false, inspectorOpen: false, busy: '' }), null)
+  assert.equal(api.escapeAction(null), null)
+  let focused = 0
+  assert.equal(api.focusElement(null), false)
+  assert.equal(api.focusElement({ focus() { focused += 1 } }), true)
+  assert.equal(focused, 1)
+  assert.equal(api.focusElement({ focus() { throw new Error('blocked') } }), false)
+  assert.equal(api.restoreFocus({ focus() { focused += 1 } }, null), true)
+  assert.equal(focused, 2)
+  const disconnected = { isConnected: false, focus() { focused += 1 } }
+  const fallback = { focus() { focused += 1 } }
+  assert.equal(api.restoreFocus(disconnected, fallback), true)
+  assert.equal(focused, 3)
+  assert.equal(api.restoreFocus(disconnected, null), false)
+  assert.equal(api.restoreFocus(null, null), false)
+})
+
+test('client source and CSS encode the HIG interaction contract', () => {
+  const { mod } = loadClient()
+  const api = mod.__internals
+  const names = ['API_STATE', 'API_TASK', 'API_ACTION', 'GUARD_HEADERS', 'POLL_MS', 'STATUSES', 'PRIORITIES', 'RUN_STATUSES', 'ACTIONS_BY_STATUS', 'EN', 'ZH', 'CSS', 'readJsonResponse', 'requestJson', 'loadState', 'loadTask', 'buildCreateTaskPayload', 'createTask', 'buildAssignPayload', 'assignTask', 'buildStartPayload', 'startTask', 'buildRejectPayload', 'rejectTask', 'acceptTask', 'unblockTask', 'cancelTask', 'actionsForStatus', 'capabilities', 'computeStats', 'formatActor', 'formatAssignee', 'formatWorkspace', 'formatArtifact', 'summarizeEventData', 'workspaceOptionValue', 'toTaskWorkspace', 'compareTasks', 'copyText', 'WorkBoardPage', 'TaskDetail', 'TaskBoard', 'TaskCard', 'CreateTaskForm', 'WorkBoardIcon', 'FILTERS', 'FILTER_STATUSES', 'statusesForFilter', 'statusInFilter', 'tasksForFilter', 'filterCounts', 'filterAfterAction', 'normalizeAssigneeKind', 'assignedSessionId', 'primaryActionForStatus', 'actionGroupsForTask', 'escapeAction', 'focusElement', 'restoreFocus', 'NewTaskSheet']
+  for (const name of names) {
+    assert.ok(Object.prototype.hasOwnProperty.call(api, name), 'missing export ' + name)
+  }
+  assert.equal(typeof api.NewTaskSheet, 'function')
+  assert.equal(typeof api.TaskCard, 'function')
+  assert.ok(!/role:\s*['"]checkbox['"]/.test(source), 'cards and controls must not use checkbox roles')
+  assert.ok(!/type:\s*['"]checkbox['"]/.test(source), 'cards and controls must not use checkbox inputs')
+  assert.ok(source.includes("'aria-pressed'"), 'selection/filter controls need aria-pressed')
+  assert.ok(source.includes("role: 'group'"), 'filter group needs a group role')
+  assert.ok(source.includes("role: 'dialog'"), 'new task sheet needs dialog semantics')
+  assert.ok(source.includes("'aria-modal': 'true'"), 'new task sheet needs aria-modal')
+  assert.ok(source.includes("'aria-labelledby': titleId"), 'dialog needs a labelled heading')
+  assert.ok(source.includes('autoFocus: true'), 'title input must autofocus')
+  assert.ok(source.includes("h('details'"), 'activity must use native details')
+  assert.ok(source.includes("'aria-expanded'"), 'disclosures need aria-expanded')
+  assert.ok(source.includes("role: 'alert'"), 'errors need role=alert')
+  assert.ok(source.includes("role: 'status'"), 'copy feedback needs a status message')
+  assert.ok(/sheetOpen \? h\(NewTaskSheet/.test(source), 'new task sheet must be conditionally rendered')
+  assert.ok(!source.includes('snapshot ? h(CreateTaskForm'), 'create form must not be permanently open')
+  assert.ok(source.includes('.dw-root'))
+  assert.ok(api.CSS.includes('--dsw-alias-label-primary'))
+  assert.ok(api.CSS.includes('prefers-reduced-motion'))
+  assert.ok(api.CSS.includes('grid-auto-flow: column'))
+  assert.ok(api.CSS.includes('minmax(15.5rem, 1fr)'))
+  assert.ok(api.CSS.includes('overflow-x: auto'))
+  assert.ok(api.CSS.includes('max-width: 1279px'))
+  assert.ok(api.CSS.includes('max-width: 899px'))
+  assert.ok(api.CSS.includes('max-width: 559px'))
+  assert.ok(api.CSS.includes('23.75rem'))
+  assert.ok(api.CSS.includes('position: sticky'))
+  assert.ok(api.CSS.includes(':focus-visible'))
+  assert.ok(!/\.dw-stat(?:s|\b|--)/.test(api.CSS), 'decorative stat pills must be removed')
+  assert.ok(!/<iframe/i.test(api.CSS))
+  assert.ok(!/<iframe/i.test(source))
 })
 
 test('stats and formatting helpers tolerate host gaps', () => {

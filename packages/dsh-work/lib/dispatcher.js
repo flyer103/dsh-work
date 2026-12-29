@@ -153,7 +153,7 @@ export function createDispatcher(options = {}) {
     if (target === 'new-session') {
       const request = {}
       if (isNonEmptyString(workspaceId)) request.workspaceId = workspaceId
-      if (isNonEmptyString(cwd)) request.cwd = cwd
+      else if (isNonEmptyString(cwd)) request.cwd = cwd
       if (isNonEmptyString(agentPreset)) request.agentPreset = agentPreset
       let created
       try {

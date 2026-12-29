@@ -102,7 +102,7 @@ HTTP routes live under `/dsh-work/api/*` and require `x-dsh-work: 1`; POSTs requ
 
 ## Verification (actual runs)
 
-L1, 2026-12-29 on this checkout with Node 20.20.2: `npm run check` passed for every JS file; `npm test` passed **165/165**; `npm run test:conformance -- --reference` passed **15/15**. The suite also passes against the plugin's `WorkBoardService` (in-memory and `FileStore`).
+L1, 2026-12-29 on this checkout with Node 20.20.2: `npm run check` passed for every JS file; `npm test` passed **166/166**; `npm run test:conformance -- --reference` passed **15/15**. The suite also passes against the plugin's `WorkBoardService` (in-memory and `FileStore`).
 
 L2: Host tests cover the route guard, action shapes, fake `sessionController` dispatch and prompt-failure recovery; a local Node HTTP smoke covered real request streams. The plugin was installed into the running DSH 0.4.1-alpha.1 `desktop` profile with the plugin manager (`application: applied`).
 

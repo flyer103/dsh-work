@@ -102,7 +102,7 @@ HTTP 路由位于 `/dsh-work/api/*`，要求 `x-dsh-work: 1`；POST 要求 `appl
 
 ## 验证（实际运行记录）
 
-L1（2026-12-29，本 checkout，Node 20.20.2）：`npm run check` 全部 JS 通过；`npm test` **165/165** 通过；`npm run test:conformance -- --reference` **15/15** 通过。套件对插件 `WorkBoardService`（内存与 `FileStore`）同样通过。
+L1（2026-12-29，本 checkout，Node 20.20.2）：`npm run check` 全部 JS 通过；`npm test` **166/166** 通过；`npm run test:conformance -- --reference` **15/15** 通过。套件对插件 `WorkBoardService`（内存与 `FileStore`）同样通过。
 
 L2：Host 测试覆盖路由 guard、action 形状、fake `sessionController` 派发与 prompt 失败恢复；本地 Node HTTP 冒烟覆盖真实请求流。插件已通过 plugin manager 安装进运行中的 DSH 0.4.1-alpha.1 `desktop` profile（`application: applied`）。
 

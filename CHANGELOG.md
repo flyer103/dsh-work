@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.1 (2026-12-30)
+
+### Bug Fixes
+
+* **Start a new session with a workspace-bound task** — a task created from a DSH workspace carries both `workspaceId` and `cwd`; the dispatcher now passes `workspaceId` alone (falling back to `cwd` only when no workspace is set), matching `sessionController.create`'s contract that accepts one location selector, not both. Previously `Run in new session` failed with `session_create_failed` for workspace-bound tasks.
+
+### Verification
+
+* `npm test` — 166/166 passed; the dispatcher and Host tests now use a fake controller that rejects requests carrying both `workspaceId` and `cwd`.
+* Re-ran in DSH 0.4.1-alpha.1 Desktop: the workspace-bound task `查看机器 cpu / mem 使用` started in Session `session-e8812fe5-23c6-4cb9-84ef-1d071355e1df` and reached `review` with evidence.
+
 ## 0.1.0 (2026-12-29)
 
 ### Features

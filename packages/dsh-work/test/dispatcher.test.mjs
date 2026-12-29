@@ -26,6 +26,7 @@ function fakeController(options = {}) {
   const state = { createCalls: [], promptCalls: [] }
   const controller = {
     async create(request) {
+      if (request.workspaceId !== undefined && request.cwd !== undefined) throw new Error('session.create accepts workspaceId or cwd, not both')
       state.createCalls.push(request)
       if (options.createError) throw options.createError
       if (typeof options.create === 'function') return options.create(request)
@@ -105,7 +106,7 @@ test('startTask creates a session, claims the task and sends the worker prompt',
   assert.deepEqual(result.view.runs[0].actor, { kind: 'agent', id: 'session-new-1', name: WORKER_ACTOR_NAME })
   assert.equal(result.view.runs[0].sessionId, 'session-new-1')
   assert.equal(result.view.runs[0].leaseExpiresAt, clock.now + 300000)
-  assert.deepEqual(state.createCalls, [{ workspaceId: 'ws-9', cwd: '/work/repo' }])
+  assert.deepEqual(state.createCalls, [{ workspaceId: 'ws-9' }])
   assert.equal(state.promptCalls.length, 1)
   const call = state.promptCalls[0]
   assert.equal(call.request.requestId, 'work:' + task.id + ':' + result.view.task.activeRunId)
@@ -130,13 +131,31 @@ test('startTask accepts target aliases and explicit schedule fields', async (t) 
   const dispatcher = createDispatcher({ service, sessionController: controller, promptTimeoutMs: 0 })
   const task = makeTask(service, { workspace: { workspaceId: 'task-ws', cwd: '/task/cwd' } })
   await dispatcher.startTask({ taskId: task.id, target: 'new', workspaceId: 'explicit-ws', cwd: '/explicit/cwd', agentPreset: 'worker-preset' })
-  assert.deepEqual(state.createCalls[0], { workspaceId: 'explicit-ws', cwd: '/explicit/cwd', agentPreset: 'worker-preset' })
+  assert.deepEqual(state.createCalls[0], { workspaceId: 'explicit-ws', agentPreset: 'worker-preset' })
   const task2 = makeTask(service)
   const result2 = await dispatcher.startTask({ taskId: task2.id })
   assert.deepEqual(state.createCalls[1], {})
   assert.equal(result2.sessionId, 'session-new-1')
   await expectCode(() => dispatcher.startTask({ taskId: task2.id }), 'not_claimable')
   await expectCode(() => dispatcher.startTask({ taskId: 'task_missing', target: 'new' }), 'task_not_found')
+})
+
+test('startTask sends workspaceId or cwd, never both', async (t) => {
+  const { service } = createBoard(t)
+  const { controller, state } = fakeController()
+  const dispatcher = createDispatcher({ service, sessionController: controller, promptTimeoutMs: 0 })
+  const both = makeTask(service, { workspace: { workspaceId: 'ws-both', cwd: '/both/cwd' } })
+  await dispatcher.startTask({ taskId: both.id, target: 'new-session' })
+  assert.deepEqual(state.createCalls[0], { workspaceId: 'ws-both' })
+  const onlyCwd = makeTask(service, { workspace: { cwd: '/only/cwd' } })
+  await dispatcher.startTask({ taskId: onlyCwd.id, target: 'new-session' })
+  assert.deepEqual(state.createCalls[1], { cwd: '/only/cwd' })
+  const onlyWorkspace = makeTask(service, { workspace: { workspaceId: 'ws-only' } })
+  await dispatcher.startTask({ taskId: onlyWorkspace.id, target: 'new-session' })
+  assert.deepEqual(state.createCalls[2], { workspaceId: 'ws-only' })
+  const fresh = makeTask(service)
+  await dispatcher.startTask({ taskId: fresh.id, target: 'new-session' })
+  assert.deepEqual(state.createCalls[3], {})
 })
 
 test('startTask dispatches into an existing session that matches the assignee', async (t) => {

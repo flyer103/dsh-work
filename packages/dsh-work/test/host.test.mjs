@@ -616,6 +616,7 @@ test('start-task action dispatches through sessionController and maps dispatch e
   const calls = { create: [], prompt: [] }
   const controller = {
     async create(request) {
+      if (request.workspaceId !== undefined && request.cwd !== undefined) throw new Error('session.create accepts workspaceId or cwd, not both')
       calls.create.push(request)
       return { sessionId: 'session-new-1' }
     },
@@ -637,7 +638,7 @@ test('start-task action dispatches through sessionController and maps dispatch e
   assert.equal(payload.view.task.sessionId, 'session-new-1')
   assert.equal(payload.view.task.attempts, 1)
   assertNoSecrets(payload, 'start-task response')
-  assert.deepEqual(calls.create, [{ workspaceId: 'ws-1', cwd: '/repo' }])
+  assert.deepEqual(calls.create, [{ workspaceId: 'ws-1' }])
   assert.equal(calls.prompt.length, 1)
   assert.equal(calls.prompt[0].request.requestId, 'work:' + task.id + ':' + payload.view.task.activeRunId)
   assert.equal(calls.prompt[0].request.sessionId, 'session-new-1')

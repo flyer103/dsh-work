@@ -380,6 +380,8 @@ export function validateEvent(event, path = 'event') {
 
 const CREATE_INPUT_KEYS = ['id', 'title', 'description', 'priority', 'blockedBy', 'assignee', 'workspace']
 
+const UPDATE_INPUT_KEYS = ['title', 'description', 'priority', 'blockedBy', 'workspace']
+
 export function validateCreateInput(input, path = 'input') {
   const errors = []
   if (!isPlainObject(input)) {
@@ -432,6 +434,59 @@ export function validateCreateInput(input, path = 'input') {
   if (input.assignee !== undefined) {
     const assigneeResult = validateAssignee(input.assignee, `${path}.assignee`)
     errors.push(...assigneeResult.errors)
+  }
+  if (input.workspace !== undefined) {
+    const workspaceResult = validateWorkspace(input.workspace, `${path}.workspace`)
+    errors.push(...workspaceResult.errors)
+  }
+  return { ok: errors.length === 0, errors }
+}
+
+export function validateUpdateInput(input, path = 'input') {
+  const errors = []
+  if (!isPlainObject(input)) {
+    add(errors, path, 'must be a plain object')
+    return { ok: false, errors }
+  }
+  hasOnlyKeys(input, UPDATE_INPUT_KEYS, errors, path)
+  const provided = UPDATE_INPUT_KEYS.filter((key) => input[key] !== undefined)
+  if (provided.length === 0) {
+    add(errors, path, 'at least one of title, description, priority, blockedBy, or workspace is required')
+  }
+  if (input.title !== undefined) {
+    if (typeof input.title !== 'string') {
+      add(errors, `${path}.title`, 'must be a string')
+    } else {
+      const trimmed = input.title.trim()
+      if (trimmed.length === 0 || trimmed.length > BOUNDS.titleMax) {
+        add(errors, `${path}.title`, `must be 1..${BOUNDS.titleMax} characters after trimming`)
+      }
+    }
+  }
+  if (input.description !== undefined) {
+    if (typeof input.description !== 'string') {
+      add(errors, `${path}.description`, 'must be a string')
+    } else if (input.description.length > BOUNDS.descriptionMax) {
+      add(errors, `${path}.description`, `must be at most ${BOUNDS.descriptionMax} characters`)
+    }
+  }
+  if (input.priority !== undefined && !PRIORITIES.includes(input.priority)) {
+    add(errors, `${path}.priority`, `must be one of ${PRIORITIES.join(', ')}`)
+  }
+  if (input.blockedBy !== undefined) {
+    if (!Array.isArray(input.blockedBy)) {
+      add(errors, `${path}.blockedBy`, 'must be an array of task ids')
+    } else {
+      const seen = new Set()
+      input.blockedBy.forEach((id, index) => {
+        if (!isNonEmptyString(id)) {
+          add(errors, `${path}.blockedBy[${index}]`, 'must be a non-empty string')
+        } else if (seen.has(id)) {
+          add(errors, `${path}.blockedBy[${index}]`, 'duplicate blocker id')
+        }
+        if (isNonEmptyString(id)) seen.add(id)
+      })
+    }
   }
   if (input.workspace !== undefined) {
     const workspaceResult = validateWorkspace(input.workspace, `${path}.workspace`)

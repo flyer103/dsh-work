@@ -139,7 +139,7 @@ test('locale dictionaries are complete and cover every referenced UI key', () =>
     assert.ok(enKeys.includes(key), 'missing ' + key)
     assert.notEqual(api.EN[key], api.ZH[key])
   }
-  for (const key of ['filter.label', 'filter.active', 'filter.completed', 'filter.all', 'filter.accessible', 'empty.cta', 'card.selected', 'card.accessible', 'form.cancel', 'detail.copySession', 'detail.copiedLabel', 'detail.attempts', 'detail.activity', 'detail.activitySummary', 'actions.more', 'action.assignedSession', 'action.runExistingOpen', 'action.sessionHint', 'action.assignOpen', 'action.assignHint', 'action.assigneeIdHint', 'action.assignedHumanNote', 'action.rejectOpen', 'action.rejectTask', 'action.cancelOpen', 'action.cancelConfirmTitle', 'action.cancelConfirmBody', 'action.cancelKeep']) {
+  for (const key of ['filter.label', 'filter.active', 'filter.completed', 'filter.all', 'filter.accessible', 'empty.cta', 'card.selected', 'card.accessible', 'form.cancel', 'detail.copySession', 'detail.copiedLabel', 'detail.attempts', 'detail.activity', 'detail.activitySummary', 'actions.more', 'action.assignedSession', 'action.runExistingOpen', 'action.sessionHint', 'action.assignOpen', 'action.assignHint', 'action.assigneeIdHint', 'action.assignedHumanNote', 'action.rejectOpen', 'action.rejectTask', 'action.cancelOpen', 'action.cancelConfirmTitle', 'action.cancelConfirmBody', 'action.cancelKeep', 'action.editOpen', 'action.editHeading', 'action.blockedByLabel', 'action.blockedByPlaceholder', 'action.blockedByHint', 'action.save', 'action.saving', 'action.updated']) {
     assert.ok(enKeys.includes(key), 'missing ' + key)
     assert.notEqual(api.EN[key], api.ZH[key], key + ' should be localized')
   }
@@ -148,7 +148,7 @@ test('locale dictionaries are complete and cover every referenced UI key', () =>
   for (const runStatus of api.RUN_STATUSES) assert.ok(enKeys.includes('run.status.' + runStatus))
   for (const kind of ['agent', 'session', 'human', 'system']) assert.ok(enKeys.includes('assignee.kind.' + kind))
   assert.ok(enKeys.includes('assignee.unassigned'))
-  for (const type of ['task.created', 'task.assigned', 'task.commented', 'task.claimed', 'run.heartbeat', 'run.completed', 'run.blocked', 'run.failed', 'run.expired', 'task.accepted', 'task.rejected', 'task.unblocked', 'task.cancelled']) {
+  for (const type of ['task.created', 'task.assigned', 'task.updated', 'task.commented', 'task.claimed', 'run.heartbeat', 'run.completed', 'run.blocked', 'run.failed', 'run.expired', 'task.accepted', 'task.rejected', 'task.unblocked', 'task.cancelled']) {
     assert.ok(enKeys.includes('event.' + type), 'missing event.' + type)
   }
   const regex = /\bt\('([a-zA-Z0-9_.-]+)'\)/g
@@ -292,19 +292,19 @@ test('API helpers surface server error codes and non-JSON failures', async () =>
 test('status to actions mapping matches the board contract', () => {
   const { mod } = loadClient()
   const api = mod.__internals
-  assert.deepEqual(Array.from(api.actionsForStatus('open')), ['run-new', 'run-session', 'assign', 'cancel'])
-  assert.deepEqual(Array.from(api.actionsForStatus('in_progress')), ['cancel'])
-  assert.deepEqual(Array.from(api.actionsForStatus('review')), ['accept', 'reject'])
-  assert.deepEqual(Array.from(api.actionsForStatus('blocked')), ['unblock', 'cancel'])
+  assert.deepEqual(Array.from(api.actionsForStatus('open')), ['run-new', 'run-session', 'edit', 'assign', 'cancel'])
+  assert.deepEqual(Array.from(api.actionsForStatus('in_progress')), ['edit', 'cancel'])
+  assert.deepEqual(Array.from(api.actionsForStatus('review')), ['accept', 'reject', 'edit'])
+  assert.deepEqual(Array.from(api.actionsForStatus('blocked')), ['unblock', 'edit', 'cancel'])
   assert.deepEqual(Array.from(api.actionsForStatus('done')), [])
   assert.deepEqual(Array.from(api.actionsForStatus('cancelled')), [])
   assert.deepEqual(Array.from(api.actionsForStatus('unknown')), [])
-  assert.deepEqual(api.capabilities('open'), { runNew: true, runSession: true, assign: true, accept: false, reject: false, unblock: false, cancel: true })
-  assert.deepEqual(api.capabilities('in_progress'), { runNew: false, runSession: false, assign: false, accept: false, reject: false, unblock: false, cancel: true })
-  assert.deepEqual(api.capabilities('review'), { runNew: false, runSession: false, assign: false, accept: true, reject: true, unblock: false, cancel: false })
-  assert.deepEqual(api.capabilities('blocked'), { runNew: false, runSession: false, assign: false, accept: false, reject: false, unblock: true, cancel: true })
-  assert.deepEqual(api.capabilities('done'), { runNew: false, runSession: false, assign: false, accept: false, reject: false, unblock: false, cancel: false })
-  assert.deepEqual(api.capabilities('cancelled'), { runNew: false, runSession: false, assign: false, accept: false, reject: false, unblock: false, cancel: false })
+  assert.deepEqual(api.capabilities('open'), { runNew: true, runSession: true, assign: true, edit: true, accept: false, reject: false, unblock: false, cancel: true })
+  assert.deepEqual(api.capabilities('in_progress'), { runNew: false, runSession: false, assign: false, edit: true, accept: false, reject: false, unblock: false, cancel: true })
+  assert.deepEqual(api.capabilities('review'), { runNew: false, runSession: false, assign: false, edit: true, accept: true, reject: true, unblock: false, cancel: false })
+  assert.deepEqual(api.capabilities('blocked'), { runNew: false, runSession: false, assign: false, edit: true, accept: false, reject: false, unblock: true, cancel: true })
+  assert.deepEqual(api.capabilities('done'), { runNew: false, runSession: false, assign: false, edit: false, accept: false, reject: false, unblock: false, cancel: false })
+  assert.deepEqual(api.capabilities('cancelled'), { runNew: false, runSession: false, assign: false, edit: false, accept: false, reject: false, unblock: false, cancel: false })
   assert.equal(new Set(api.STATUSES).size, 6)
 })
 
@@ -350,14 +350,14 @@ test('primary actions and progressive disclosure follow the status matrix', () =
   const { mod } = loadClient()
   const api = mod.__internals
   const cases = [
-    { status: 'open', assignee: { kind: 'unassigned' }, primary: 'run-new', secondary: ['run-session'], overflow: ['assign', 'cancel'] },
-    { status: 'open', assignee: undefined, primary: 'run-new', secondary: ['run-session'], overflow: ['assign', 'cancel'] },
-    { status: 'open', assignee: { kind: 'agent', id: 's1' }, primary: 'run-assigned', secondary: ['run-session'], overflow: ['assign', 'cancel'] },
-    { status: 'open', assignee: { kind: 'session', id: ' s2 ' }, primary: 'run-assigned', secondary: ['run-session'], overflow: ['assign', 'cancel'] },
-    { status: 'open', assignee: { kind: 'human', id: 'h1' }, primary: null, secondary: [], overflow: ['assign', 'cancel'] },
-    { status: 'in_progress', assignee: { kind: 'agent', id: 's1' }, primary: null, secondary: [], overflow: ['cancel'] },
-    { status: 'review', assignee: { kind: 'unassigned' }, primary: 'accept', secondary: ['reject'], overflow: [] },
-    { status: 'blocked', assignee: { kind: 'unassigned' }, primary: 'unblock', secondary: [], overflow: ['cancel'] },
+    { status: 'open', assignee: { kind: 'unassigned' }, primary: 'run-new', secondary: ['run-session'], overflow: ['edit', 'assign', 'cancel'] },
+    { status: 'open', assignee: undefined, primary: 'run-new', secondary: ['run-session'], overflow: ['edit', 'assign', 'cancel'] },
+    { status: 'open', assignee: { kind: 'agent', id: 's1' }, primary: 'run-assigned', secondary: ['run-session'], overflow: ['edit', 'assign', 'cancel'] },
+    { status: 'open', assignee: { kind: 'session', id: ' s2 ' }, primary: 'run-assigned', secondary: ['run-session'], overflow: ['edit', 'assign', 'cancel'] },
+    { status: 'open', assignee: { kind: 'human', id: 'h1' }, primary: null, secondary: [], overflow: ['edit', 'assign', 'cancel'] },
+    { status: 'in_progress', assignee: { kind: 'agent', id: 's1' }, primary: null, secondary: [], overflow: ['edit', 'cancel'] },
+    { status: 'review', assignee: { kind: 'unassigned' }, primary: 'accept', secondary: ['reject'], overflow: ['edit'] },
+    { status: 'blocked', assignee: { kind: 'unassigned' }, primary: 'unblock', secondary: [], overflow: ['edit', 'cancel'] },
     { status: 'done', assignee: { kind: 'unassigned' }, primary: null, secondary: [], overflow: [] },
     { status: 'cancelled', assignee: { kind: 'unassigned' }, primary: null, secondary: [], overflow: [] },
   ]
@@ -409,7 +409,7 @@ test('escape, focus, and modal disclosure helpers are pure and tolerant', () => 
 test('client source and CSS encode the HIG interaction contract', () => {
   const { mod } = loadClient()
   const api = mod.__internals
-  const names = ['API_STATE', 'API_TASK', 'API_ACTION', 'GUARD_HEADERS', 'POLL_MS', 'STATUSES', 'PRIORITIES', 'RUN_STATUSES', 'ACTIONS_BY_STATUS', 'EN', 'ZH', 'CSS', 'readJsonResponse', 'requestJson', 'loadState', 'loadTask', 'buildCreateTaskPayload', 'createTask', 'buildAssignPayload', 'assignTask', 'buildStartPayload', 'startTask', 'buildRejectPayload', 'rejectTask', 'acceptTask', 'unblockTask', 'cancelTask', 'actionsForStatus', 'capabilities', 'computeStats', 'formatActor', 'formatAssignee', 'formatWorkspace', 'formatArtifact', 'summarizeEventData', 'workspaceOptionValue', 'toTaskWorkspace', 'compareTasks', 'copyText', 'WorkBoardPage', 'TaskDetail', 'TaskBoard', 'TaskCard', 'CreateTaskForm', 'WorkBoardIcon', 'FILTERS', 'FILTER_STATUSES', 'statusesForFilter', 'statusInFilter', 'tasksForFilter', 'filterCounts', 'filterAfterAction', 'normalizeAssigneeKind', 'assignedSessionId', 'primaryActionForStatus', 'actionGroupsForTask', 'escapeAction', 'focusElement', 'restoreFocus', 'NewTaskSheet']
+  const names = ['API_STATE', 'API_TASK', 'API_ACTION', 'GUARD_HEADERS', 'POLL_MS', 'STATUSES', 'PRIORITIES', 'RUN_STATUSES', 'ACTIONS_BY_STATUS', 'EN', 'ZH', 'CSS', 'readJsonResponse', 'requestJson', 'loadState', 'loadTask', 'buildCreateTaskPayload', 'createTask', 'buildAssignPayload', 'assignTask', 'buildUpdatePayload', 'updateTask', 'buildStartPayload', 'startTask', 'buildRejectPayload', 'rejectTask', 'acceptTask', 'unblockTask', 'cancelTask', 'actionsForStatus', 'capabilities', 'computeStats', 'formatActor', 'formatAssignee', 'formatWorkspace', 'formatArtifact', 'summarizeEventData', 'workspaceOptionValue', 'toTaskWorkspace', 'compareTasks', 'copyText', 'WorkBoardPage', 'TaskDetail', 'TaskBoard', 'TaskCard', 'CreateTaskForm', 'WorkBoardIcon', 'FILTERS', 'FILTER_STATUSES', 'statusesForFilter', 'statusInFilter', 'tasksForFilter', 'filterCounts', 'filterAfterAction', 'normalizeAssigneeKind', 'assignedSessionId', 'primaryActionForStatus', 'actionGroupsForTask', 'escapeAction', 'focusElement', 'restoreFocus', 'NewTaskSheet']
   for (const name of names) {
     assert.ok(Object.prototype.hasOwnProperty.call(api, name), 'missing export ' + name)
   }
@@ -497,4 +497,149 @@ test('assign payload supports clearing to unassigned', () => {
   const build = mod.__internals.buildAssignPayload
   assert.deepEqual(build('t1', { kind: 'unassigned' }), { action: 'assign-task', taskId: 't1', assignee: { kind: 'unassigned' } })
   assert.deepEqual(build('t1', { kind: 'session', id: '  s1  ', name: ' Worker ' }), { action: 'assign-task', taskId: 't1', assignee: { kind: 'session', id: 's1', name: 'Worker' } })
+})
+
+test('update payload trims, normalizes and omits unset fields', () => {
+  const { mod } = loadClient()
+  const build = mod.__internals.buildUpdatePayload
+  assert.deepEqual(build('t1', {}), { action: 'update-task', taskId: 't1' })
+  assert.deepEqual(build('t1', {
+    title: '  New title  ',
+    description: 'body',
+    priority: 'urgent',
+    workspace: { workspaceId: 'ws-1', cwd: '/work' },
+    blockedBy: [' task_a ', 'task_a', '', 'task_b'],
+    expectedRevision: 3,
+  }), {
+    action: 'update-task',
+    taskId: 't1',
+    title: 'New title',
+    description: 'body',
+    priority: 'urgent',
+    workspace: { workspaceId: 'ws-1', cwd: '/work' },
+    blockedBy: ['task_a', 'task_b'],
+    expectedRevision: 3,
+  })
+  assert.deepEqual(build('t1', { workspace: null, priority: 'bogus' }), {
+    action: 'update-task',
+    taskId: 't1',
+    priority: 'normal',
+    workspace: null,
+  })
+  assert.deepEqual(build('t1', { workspace: {} }), { action: 'update-task', taskId: 't1', workspace: null })
+})
+
+test('updateTask posts the update payload to the action route', async () => {
+  const { mod } = loadClient()
+  const api = mod.__internals
+  const previousFetch = globalThis.fetch
+  const calls = []
+  globalThis.fetch = async function (url, init) {
+    calls.push({ url, init })
+    return jsonResponse({ ok: true, view: { task: { id: 't1' }, runs: [], events: [] } })
+  }
+  try {
+    const result = await api.updateTask('t1', { title: '  Changed  ', priority: 'high' })
+    assert.equal(result.ok, true)
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0].url, '/dsh-work/api/action')
+    assert.equal(calls[0].init.method, 'POST')
+    assert.equal(calls[0].init.headers['x-dsh-work'], '1')
+    assert.equal(calls[0].init.headers['content-type'], 'application/json')
+    assert.deepEqual(JSON.parse(calls[0].init.body), {
+      action: 'update-task',
+      taskId: 't1',
+      title: 'Changed',
+      priority: 'high',
+    })
+  } finally {
+    if (previousFetch === undefined) delete globalThis.fetch
+    else globalThis.fetch = previousFetch
+  }
+})
+
+test('agent review helpers, locale keys and review surface are present', async () => {
+  const { mod } = loadClient()
+  const api = mod.__internals
+  for (const key of ['review.title', 'review.empty', 'review.hint', 'review.run', 'review.started', 'review.output', 'review.kind.local', 'review.kind.remote', 'review.status.running', 'review.status.completed', 'review.status.failed', 'review.status.timeout', 'review.status.cancelled', 'review.verdict.pass', 'review.verdict.fail', 'review.verdict.unknown', 'review.trigger.auto', 'review.trigger.manual', 'action.reviewStarted']) {
+    assert.ok(Object.prototype.hasOwnProperty.call(api.EN, key), 'missing EN key ' + key)
+    assert.ok(Object.prototype.hasOwnProperty.call(api.ZH, key), 'missing ZH key ' + key)
+  }
+  assert.notEqual(api.EN['review.title'], api.ZH['review.title'])
+  assert.equal(typeof api.runReview, 'function')
+  assert.ok(source.includes('dw-review-list'))
+  assert.ok(api.CSS.includes('.dw-review'))
+
+  const previousFetch = globalThis.fetch
+  const calls = []
+  globalThis.fetch = async function (url, init) {
+    calls.push({ url, init })
+    if (String(url).startsWith('/dsh-work/api/task')) {
+      return jsonResponse({
+        ok: true,
+        view: { task: { id: 'task_1', status: 'review' }, runs: [], events: [] },
+        reviews: [{ id: 'rev_1', reviewerName: 'Codex', kind: 'local', status: 'completed', verdict: 'pass' }],
+      })
+    }
+    return jsonResponse({ ok: true, reviews: [{ id: 'rev_2', status: 'running' }] })
+  }
+  try {
+    const view = await api.loadTask('task_1')
+    assert.equal(view.task.id, 'task_1')
+    assert.equal(view.reviews.length, 1)
+    assert.equal(view.reviews[0].verdict, 'pass')
+    const result = await api.runReview('task_1')
+    assert.equal(result.reviews[0].status, 'running')
+    assert.equal(calls[1].url, '/dsh-work/api/action')
+    assert.equal(calls[1].init.method, 'POST')
+    assert.equal(calls[1].init.headers['x-dsh-work'], '1')
+    assert.equal(calls[1].init.headers['content-type'], 'application/json')
+    assert.deepEqual(JSON.parse(calls[1].init.body), { action: 'run-review', taskId: 'task_1' })
+  } finally {
+    if (previousFetch === undefined) delete globalThis.fetch
+    else globalThis.fetch = previousFetch
+  }
+})
+
+test('reviewer management helpers, locale keys and sheet are present', async () => {
+  const { mod } = loadClient()
+  const api = mod.__internals
+  for (const key of ['reviewers.open', 'reviewers.title', 'reviewers.hint', 'reviewers.empty', 'reviewers.add', 'reviewers.edit', 'reviewers.delete', 'reviewers.confirmDelete', 'reviewers.keep', 'reviewers.idLabel', 'reviewers.idHint', 'reviewers.nameLabel', 'reviewers.kindLabel', 'reviewers.commandLabel', 'reviewers.commandHint', 'reviewers.argsLabel', 'reviewers.cwdLabel', 'reviewers.hostLabel', 'reviewers.userLabel', 'reviewers.portLabel', 'reviewers.timeoutLabel', 'reviewers.save', 'reviewers.saving', 'reviewers.cancel', 'reviewers.idRequired', 'reviewers.commandRequired', 'reviewers.saved', 'reviewers.deleted', 'reviewers.close']) {
+    assert.ok(Object.prototype.hasOwnProperty.call(api.EN, key), 'missing EN key ' + key)
+    assert.ok(Object.prototype.hasOwnProperty.call(api.ZH, key), 'missing ZH key ' + key)
+  }
+  assert.notEqual(api.EN['reviewers.title'], api.ZH['reviewers.title'])
+  assert.equal(typeof api.ReviewersSheet, 'function')
+  assert.equal(typeof api.buildSaveReviewerPayload, 'function')
+  assert.ok(source.includes('dw-reviewer-list'))
+  assert.ok(api.CSS.includes('.dw-reviewer'))
+  assert.deepEqual(api.buildSaveReviewerPayload({ id: 'codex', kind: 'local', command: 'codex' }), {
+    action: 'save-reviewer',
+    reviewer: { id: 'codex', kind: 'local', command: 'codex' },
+  })
+  assert.deepEqual(api.buildSaveReviewerPayload({ id: 'codex', kind: 'local', command: 'codex' }, 'codex'), {
+    action: 'save-reviewer',
+    reviewer: { id: 'codex', kind: 'local', command: 'codex' },
+    originalId: 'codex',
+  })
+
+  const previousFetch = globalThis.fetch
+  const calls = []
+  globalThis.fetch = async function (url, init) {
+    calls.push({ url, init })
+    return jsonResponse({ ok: true, reviewers: [] })
+  }
+  try {
+    await api.saveReviewer({ id: 'codex', kind: 'local', command: 'codex' }, 'old-id')
+    assert.equal(calls[0].url, '/dsh-work/api/action')
+    assert.equal(calls[0].init.method, 'POST')
+    assert.equal(calls[0].init.headers['x-dsh-work'], '1')
+    assert.equal(calls[0].init.headers['content-type'], 'application/json')
+    assert.deepEqual(JSON.parse(calls[0].init.body), { action: 'save-reviewer', reviewer: { id: 'codex', kind: 'local', command: 'codex' }, originalId: 'old-id' })
+    await api.deleteReviewer('codex')
+    assert.deepEqual(JSON.parse(calls[1].init.body), { action: 'delete-reviewer', reviewerId: 'codex' })
+  } finally {
+    if (previousFetch === undefined) delete globalThis.fetch
+    else globalThis.fetch = previousFetch
+  }
 })

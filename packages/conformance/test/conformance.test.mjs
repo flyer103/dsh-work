@@ -29,9 +29,9 @@ function createPluginAdapter() {
 
 test('exports documented constants and helpers', () => {
   assert.equal(DEFAULT_LEASE_MS, 30000)
-  assert.equal(CONFORMANCE_TEST_NAMES.length, 15)
-  assert.equal(new Set(CONFORMANCE_TEST_NAMES).size, 15)
-  assert.equal(REQUIRED_ADAPTER_METHODS.length, 15)
+  assert.equal(CONFORMANCE_TEST_NAMES.length, 16)
+  assert.equal(new Set(CONFORMANCE_TEST_NAMES).size, 16)
+  assert.equal(REQUIRED_ADAPTER_METHODS.length, 16)
   assert.deepEqual(missingAdapterMethods(createReferenceBoard()), [])
   assert.deepEqual(missingAdapterMethods(null), [...REQUIRED_ADAPTER_METHODS])
   assert.deepEqual(DEFAULT_ACTORS.human, { kind: 'human', id: 'human-1', name: 'Human One' })
@@ -39,12 +39,12 @@ test('exports documented constants and helpers', () => {
   assert.deepEqual(DEFAULT_ACTORS.agentB, { kind: 'agent', id: 'agent-b', name: 'Agent B' })
 })
 
-test('reference board passes all 15 conformance checks', async () => {
+test('reference board passes all 16 conformance checks', async () => {
   const result = await runConformance(createReferenceBoard())
   assert.equal(result.ok, true, formatResult(result))
-  assert.equal(result.passed, 15)
+  assert.equal(result.passed, 16)
   assert.equal(result.failed, 0)
-  assert.equal(result.tests.length, 15)
+  assert.equal(result.tests.length, 16)
   assert.deepEqual(result.tests.map((entry) => entry.name), [...CONFORMANCE_TEST_NAMES])
   for (const entry of result.tests) {
     assert.equal(entry.ok, true)
@@ -52,14 +52,14 @@ test('reference board passes all 15 conformance checks', async () => {
   }
 })
 
-test('plugin WorkBoardService passes all 15 checks with an in-memory store', async () => {
+test('plugin WorkBoardService passes all 16 checks with an in-memory store', async () => {
   const result = await runConformance(createPluginAdapter())
   assert.equal(result.ok, true, formatResult(result))
-  assert.equal(result.passed, 15)
+  assert.equal(result.passed, 16)
   assert.equal(result.failed, 0)
 })
 
-test('plugin WorkBoardService passes all 15 checks with FileStore persistence', async () => {
+test('plugin WorkBoardService passes all 16 checks with FileStore persistence', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'dsh-work-conformance-'))
   try {
     const service = new WorkBoardService({ store: new FileStore({ dataDir: dir }) })
@@ -125,15 +125,15 @@ test('missing adapter methods fail all tests without throwing', async () => {
   const result = await runConformance(adapter)
   assert.equal(result.ok, false)
   assert.equal(result.passed, 0)
-  assert.equal(result.failed, 15)
-  assert.equal(result.tests.length, 15)
+  assert.equal(result.failed, 16)
+  assert.equal(result.tests.length, 16)
   for (const entry of result.tests) {
     assert.equal(entry.ok, false)
     assert.match(entry.error, /missing required method/)
   }
   const nullResult = await runConformance(null)
   assert.equal(nullResult.ok, false)
-  assert.equal(nullResult.failed, 15)
+  assert.equal(nullResult.failed, 16)
 })
 
 test('adapters whose methods throw are reported per test', async () => {
@@ -145,7 +145,7 @@ test('adapters whose methods throw are reported per test', async () => {
   }
   const result = await runConformance(adapter)
   assert.equal(result.ok, false)
-  assert.equal(result.failed, 15)
+  assert.equal(result.failed, 16)
   assert.match(result.tests[0].error, /unimplemented createTask/)
 })
 
@@ -179,7 +179,7 @@ test('negative: broken heartbeat that drops leaseMs fails the heartbeat check', 
   }
   const result = await runConformance(broken)
   assert.equal(result.ok, false)
-  assert.equal(result.passed + result.failed, 15)
+  assert.equal(result.passed + result.failed, 16)
   const heartbeatCheck = result.tests.find((entry) => entry.name === CONFORMANCE_TEST_NAMES[7])
   assert.equal(heartbeatCheck.ok, false)
   assert.match(heartbeatCheck.error, /leaseExpiresAt|leaseMs/)

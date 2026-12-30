@@ -106,7 +106,7 @@ Why one repo now: the protocol, suite and reference plugin are one product with 
 
 Allowed event types:
 
-`task.created`, `task.assigned`, `task.commented`, `task.claimed`, `run.heartbeat`, `run.completed`, `run.blocked`, `run.failed`, `run.expired`, `task.accepted`, `task.rejected`, `task.unblocked`, `task.cancelled`.
+`task.created`, `task.assigned`, `task.updated`, `task.commented`, `task.claimed`, `run.heartbeat`, `run.completed`, `run.blocked`, `run.failed`, `run.expired`, `task.accepted`, `task.rejected`, `task.unblocked`, `task.cancelled`.
 
 Every mutation appends exactly one event (except `sweep`, which appends one `run.expired` per expired run) and increments `task.revision` once. `createTask` creates the task and the `task.created` event (revision 1). Comment heartbeat/claim etc. as above. `event.data` carries useful detail (e.g. `{ runId }`, `{ reason }`, `{ body }`) but conformance must not depend on optional data fields except where this document specifies them.
 
@@ -137,6 +137,10 @@ Filter optional `{ status?: TaskStatus, assigneeId?: string }`. Sorted by `creat
 ### 4.4 `assignTask(taskId, { actor, assignee, expectedRevision? })` -> TaskView
 
 Actor must be human; else `forbidden`. Task status must be `open` or `blocked`; else `invalid_state`. Validate assignee shape. If `expectedRevision` is provided and differs from current revision -> `revision_conflict`. Sets assignee, increments revision, `task.assigned` event. No effect on active run (there is none in these states).
+
+### 4.4a `updateTask(taskId, { actor, title?, description?, priority?, workspace?, blockedBy?, expectedRevision? })` -> TaskView
+
+Actor must be human; else `forbidden`. Unknown options or an empty update -> `invalid_input`. Validates fields like `createTask`; `blockedBy` must contain existing, unique, non-self blockers and keep the graph acyclic, else `invalid_input`. Task status must not be `done` or `cancelled`; else `invalid_state`. `expectedRevision` mismatch -> `revision_conflict` with no change. Replaces only the provided fields, increments revision, and appends `task.updated` with `data.changes` containing the normalized new values. Status, assignee, active run, sessionId, result, and lastError are unchanged.
 
 ### 4.5 `claimTask(taskId, { actor, leaseMs?, expectedRevision? })` -> TaskView & { leaseToken }
 
@@ -218,6 +222,7 @@ const adapter = {
   getTask(taskId),
   listTasks(filter?),
   assignTask(taskId, { actor, assignee, expectedRevision }),
+  updateTask(taskId, { actor, title, description, priority, workspace, blockedBy, expectedRevision }),
   claimTask(taskId, { actor, leaseMs, expectedRevision }),
   heartbeatTask(taskId, { runId, leaseToken, leaseMs }),
   completeTask(taskId, { runId, leaseToken, summary, evidence, artifacts }),
@@ -234,7 +239,7 @@ const adapter = {
 
 Optional fields may be omitted (not null) by callers; implementations must accept omitted options. Objective/object destructuring must tolerate absent options for methods where all options are optional. Return shapes:
 
-- `createTask`, `getTask`, `assignTask`, `heartbeatTask`, `completeTask`, `blockTask`, `failTask`, `acceptTask`, `rejectTask`, `unblockTask`, `cancelTask`, `commentTask` -> TaskView `{ task, runs, events }`.
+- `createTask`, `getTask`, `assignTask`, `updateTask`, `heartbeatTask`, `completeTask`, `blockTask`, `failTask`, `acceptTask`, `rejectTask`, `unblockTask`, `cancelTask`, `commentTask` -> TaskView `{ task, runs, events }`.
 - `claimTask` -> TaskView plus top-level `leaseToken`.
 - `listTasks` -> Task[].
 - `sweep` -> `{ expiredTaskIds: string[] }`.
@@ -253,7 +258,9 @@ Reference board factory: `createReferenceBoard(options?)` from `@flyer103/work-b
 - Routes: exact paths `/dsh-work/api/state` (GET), `/dsh-work/api/task` (GET), `/dsh-work/api/action` (POST). Register with `webServer.register({ kind:'exact', path, handler })`. HTTP guard per 7.2. Error JSON `{ ok:false, code, message }`.
 - `state`: `{ ok:true, state: { board: { name, stats }, tasks, workspaces, serverTime } }`; stats counts by status. `workspaces`: from `ctx.get('workspaceRegistry')?.list()` → `{ id, title, path }` best-effort; [] on failure/missing. `tasks` public (no secrets).
 - `task`: query `taskId`; returns `{ ok:true, view }`; errors map.
-- `action` actions: `create-task`, `assign-task`, `start-task`, `accept-task`, `reject-task`, `unblock-task`, `cancel-task`, `comment-task`. Actor is the local human actor `{kind:'human', id:'local-owner', name:'Owner'}`. `start-task` calls dispatcher. Success shape: actions other than `start-task` -> `{ ok:true, view }`; `start-task` -> `{ ok:true, view, sessionId }`.
+- `action` actions: `create-task`, `assign-task`, `update-task`, `start-task`, `accept-task`, `reject-task`, `unblock-task`, `cancel-task`, `comment-task`. Actor is the local human actor `{kind:'human', id:'local-owner', name:'Owner'}`. `start-task` calls dispatcher. Success shape: actions other than `start-task` -> `{ ok:true, view }`; `start-task` -> `{ ok:true, view, sessionId }`.
+- Agent review extension (plugin-only, not part of protocol v0.1): `lib/review.js` reads optional `reviewAgents` config, runs configured local commands or remote `ssh` commands with the review prompt on stdin, and parses `REVIEW_VERDICT`/`REVIEW_SUMMARY` markers. Review records live in a separate top-level `reviews` map in the ledger, not in public Tasks/Runs/Events; they never change task status, revision or events. `completeTask`/`acceptTask`/`rejectTask`/`cancelTask` call optional review hooks after persisting, starting reviews on entering `review` and cancelling in-flight reviews on leaving it. HTTP adds `run-review`; `state`/`task` responses include `reviewAgents`/`reviews` only when review agents are configured, so unconfigured behavior is unchanged. Invalid config entries are skipped with a warning. Rollback is removing `reviewAgents` or reverting the plugin; older plugins ignore the extra `reviews` map.
+- Reviewer management: `save-reviewer` and `delete-reviewer` owner actions edit the top-level `reviewers` array persisted in `board.json`; `ReviewService.setAgents` swaps the list for future reviews while in-flight reviews keep their snapshot. The bundle `reviewAgents` config seeds the list only while `reviewers` is absent; an explicit empty array is authoritative. `state.reviewAgents` always exposes full reviewer configs and `state.reviews` always exposes the review map. Older plugins ignore the extra top-level `reviewers` key; rollback is removing it or reverting the plugin.
 - HTTP guard: require header `x-dsh-work: 1`; POST require content-type `application/json` (allow charset); if `origin` header present, its host must equal request `host` (http/https); body max 1 MiB; reject with 403/415/413. GET also requires the header. Test it.
 - Do not expose an HTTP endpoint to claim/complete; those happen only through agent tools (or an explicit conformance/test adapter calling the service directly). This preserves the human/worker boundary.
 
@@ -265,7 +272,7 @@ Reference board factory: `createReferenceBoard(options?)` from `@flyer103/work-b
 
 - Client bundle `lib/client.js`: `window.__ModuleLoader__.load({ id: '@flyer103/dsh-work', factory(require) { ... } })`; requires only React seed modules; exports `apply(ctx)` and `inject = ['slots','locale']`.
 - Registers a `sidebar.panellist` entry (id `'dsh-work'`, order ~45) and a `main` panel (key `'dsh-work'`) using the same patterns as the user's `dsh-writing-workbench`/`dsh-kian` plugins. The sidebar entry selects the main panel via DSH's standard slot wiring (do not invent a new navigation path).
-- Page reads `/dsh-work/api/state`, polls every 3s while mounted, and renders: header/stats, new-task form (title, description, priority), board lanes for open/in_progress/review/blocked/done/cancelled, task detail with description, run history, result summary/evidence/artifacts, session id, and action buttons allowed by status: Run in new session, Accept, Reject, Unblock, Cancel; optional assignee/session input. Refresh after actions.
+- Page reads `/dsh-work/api/state`, polls every 3s while mounted, and renders: header/stats, new-task form (title, description, priority), board lanes for open/in_progress/review/blocked/done/cancelled, task detail with description, run history, result summary/evidence/artifacts, agent reviews when configured, session id, and action buttons allowed by status: Run in new session, Accept, Reject, Unblock, Cancel; optional assignee/session input. Refresh after actions.
 - Every fetch includes `x-dsh-work: 1`; POST sets JSON content type. Handle `{ok:false}` errors by showing a dismissible error banner. No HTML iframe; use React + theme tokens `--dsw-alias-*` with fallback colors. All visible text via locale registrations (en + zh).
 - Session link: show Session id with a copy button; do not block on an undocumented navigation API. (If `uiWorkspace` offers a verified open-session method, optional enhancement; not required for v0.1.)
 - Client tests with stub React/ModuleLoader cover loader id, apply registrations, API helper headers, and status action mapping. They do not prove rendering in the browser.
@@ -287,7 +294,7 @@ Required checks (each a named test):
 3. second claim on in_progress -> `not_claimable`.
 4. wrong assignee claim -> `not_claimable`; assign to agent A then A claims successfully; B fails.
 5. dependencies: task with blockedBy cannot be claimed (`task_not_ready`) until blocker is done; after blocker complete -> review still blocks? Claim requires done OR cancelled; blocker must be accepted to done; after accepted, dependent claim succeeds. Also cancelled blocker allows claim.
-6. invalid dependencies: unknown id, self id, duplicate id -> `invalid_input`. (v0.1 has no dependency-mutation operation, so a multi-task cycle cannot be created through the adapter; implementations that add dependency updates must reject cycles. Self-dependency is tested with an explicit `createTask` id.)
+6. invalid dependencies: unknown id, self id, duplicate id -> `invalid_input` at create and update; cyclic updates -> `invalid_input`.
 7. wrong lease token/run id on heartbeat/complete/block/fail -> `invalid_lease`.
 8. heartbeat extends lease and increments revision; old expiry invalidated by extending.
 9. complete moves task to `review` (not done), run completed, result summary/evidence/artifacts stored; completion without token fails.
@@ -297,6 +304,7 @@ Required checks (each a named test):
 13. revision CAS: expectedRevision mismatch on assign/accept -> `revision_conflict`; matching succeeds; every mutation increments revision once; comments append events without changing status.
 14. actor rules: human claim -> forbidden; agent create/comment allowed; human-only operations reject agent; events carry actor.
 15. lease expiry is applied lazily: without explicit sweep, a claim/complete after expiry observes expiry; getTask/listTasks expire due leases too.
+16. updateTask: human-only partial content/workspace/dependency updates, `task.updated` event, revision increment, validation/cycle/terminal/CAS behavior.
 
 Each test should set up fresh tasks with unique ids. Do not require ordering across tests. Use `sweep(future)` rather than wall-clock waits. Conformance uses actor fixtures: human `{kind:'human', id:'human-1', name:'Human One'}`, agents `{kind:'agent', id:'agent-a', name:'Agent A'}`, `{kind:'agent', id:'agent-b', name:'Agent B'}`.
 

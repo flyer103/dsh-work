@@ -16,6 +16,7 @@
       "enum": [
         "task.created",
         "task.assigned",
+        "task.updated",
         "task.commented",
         "task.claimed",
         "run.heartbeat",

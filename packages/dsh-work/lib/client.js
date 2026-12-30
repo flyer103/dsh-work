@@ -19,10 +19,10 @@ window.__ModuleLoader__.load({
     const PRIORITY_RANK = { urgent: 0, high: 1, normal: 2, low: 3 }
     const RUN_STATUSES = ['running', 'completed', 'blocked', 'failed', 'expired', 'cancelled']
     const ACTIONS_BY_STATUS = {
-      open: ['run-new', 'run-session', 'assign', 'cancel'],
-      in_progress: ['cancel'],
-      review: ['accept', 'reject'],
-      blocked: ['unblock', 'cancel'],
+      open: ['run-new', 'run-session', 'edit', 'assign', 'cancel'],
+      in_progress: ['edit', 'cancel'],
+      review: ['accept', 'reject', 'edit'],
+      blocked: ['unblock', 'edit', 'cancel'],
       done: [],
       cancelled: [],
     }
@@ -39,6 +39,7 @@ window.__ModuleLoader__.load({
       'run-session': 'active',
       start: 'active',
       assign: null,
+      edit: null,
       accept: 'completed',
       reject: 'active',
       unblock: 'active',
@@ -190,9 +191,69 @@ window.__ModuleLoader__.load({
           cancelled: 'Cancelled',
         },
       },
+      review: {
+        title: 'Agent reviews',
+        empty: 'No agent reviews yet.',
+        hint: 'Reviews are advisory and do not block acceptance.',
+        run: 'Run agent review',
+        started: 'Agent review started.',
+        output: 'Output',
+        kind: {
+          local: 'Local',
+          remote: 'Remote',
+        },
+        status: {
+          running: 'Running',
+          completed: 'Completed',
+          failed: 'Failed',
+          timeout: 'Timed out',
+          cancelled: 'Cancelled',
+        },
+        verdict: {
+          pass: 'Pass',
+          fail: 'Fail',
+          unknown: 'No verdict',
+        },
+        trigger: {
+          auto: 'Automatic',
+          manual: 'Manual',
+        },
+      },
+      reviewers: {
+        open: 'Reviewers',
+        title: 'Review agents',
+        hint: 'Reviewers run when a task enters review or when you click Run agent review. Changes apply to new reviews immediately.',
+        empty: 'No review agents configured.',
+        add: 'Add reviewer',
+        edit: 'Edit',
+        delete: 'Delete',
+        confirmDelete: 'Confirm delete',
+        keep: 'Keep',
+        idLabel: 'Reviewer id',
+        idHint: 'Unique id; cannot be changed after saving.',
+        nameLabel: 'Display name',
+        kindLabel: 'Kind',
+        commandLabel: 'Command',
+        commandHint: 'Executable on the Host (local) or on the remote machine (remote).',
+        argsLabel: 'Arguments (one per line)',
+        cwdLabel: 'Working directory (optional)',
+        hostLabel: 'SSH host',
+        userLabel: 'SSH user (optional)',
+        portLabel: 'SSH port (optional)',
+        timeoutLabel: 'Timeout in seconds',
+        save: 'Save reviewer',
+        saving: 'Saving…',
+        cancel: 'Cancel',
+        idRequired: 'Enter a reviewer id.',
+        commandRequired: 'Enter a command.',
+        saved: 'Reviewer saved.',
+        deleted: 'Reviewer deleted.',
+        close: 'Close reviewers',
+      },
       event: {
         'task.created': 'Created',
         'task.assigned': 'Assigned',
+        'task.updated': 'Updated',
         'task.commented': 'Commented',
         'task.claimed': 'Claimed',
         'run.heartbeat': 'Heartbeat',
@@ -224,6 +285,14 @@ window.__ModuleLoader__.load({
         assigneeIdPlaceholder: 'agent or session id',
         assigneeIdHint: 'Enter the DSH Session ID of the agent or session.',
         assign: 'Assign',
+        editOpen: 'Edit task…',
+        editHeading: 'Edit task',
+        blockedByLabel: 'Blocked by (optional)',
+        blockedByPlaceholder: 'task_1, task_2',
+        blockedByHint: 'Comma-separated task ids that must be done or cancelled before this task can be claimed.',
+        save: 'Save changes',
+        saving: 'Saving…',
+        updated: 'Task updated.',
         assignedHumanNote: 'Assigned to a human. Reassign or choose Unassigned to run it in a session.',
         accept: 'Accept',
         rejectOpen: 'Reject…',
@@ -247,6 +316,7 @@ window.__ModuleLoader__.load({
         rejected: 'Task sent back for changes.',
         unblocked: 'Task unblocked.',
         cancelled: 'Task cancelled.',
+        reviewStarted: 'Agent review started.',
         done: 'Action completed.',
       },
     }
@@ -396,9 +466,69 @@ window.__ModuleLoader__.load({
           cancelled: '已取消',
         },
       },
+      review: {
+        title: '智能体评审',
+        empty: '还没有智能体评审。',
+        hint: '评审仅供参考，不会阻断人工验收。',
+        run: '发起智能体评审',
+        started: '智能体评审已启动。',
+        output: '输出',
+        kind: {
+          local: '本地',
+          remote: '远程',
+        },
+        status: {
+          running: '评审中',
+          completed: '已完成',
+          failed: '失败',
+          timeout: '超时',
+          cancelled: '已取消',
+        },
+        verdict: {
+          pass: '通过',
+          fail: '不通过',
+          unknown: '无结论',
+        },
+        trigger: {
+          auto: '自动',
+          manual: '手动',
+        },
+      },
+      reviewers: {
+        open: '评审 Agent',
+        title: '评审 Agent 配置',
+        hint: '任务进入 review 或点击“发起智能体评审”时运行评审 Agent；修改后对新的评审立即生效。',
+        empty: '还没有配置评审 Agent。',
+        add: '新增评审 Agent',
+        edit: '编辑',
+        delete: '删除',
+        confirmDelete: '确认删除',
+        keep: '保留',
+        idLabel: '评审 Agent ID',
+        idHint: '唯一 ID，保存后不可修改。',
+        nameLabel: '显示名称',
+        kindLabel: '类型',
+        commandLabel: '命令',
+        commandHint: '本地在 Host 上执行，远程在远程机器上执行。',
+        argsLabel: '参数（每行一个）',
+        cwdLabel: '工作目录（可选）',
+        hostLabel: 'SSH Host',
+        userLabel: 'SSH 用户（可选）',
+        portLabel: 'SSH 端口（可选）',
+        timeoutLabel: '超时时间（秒）',
+        save: '保存评审 Agent',
+        saving: '保存中…',
+        cancel: '取消',
+        idRequired: '请填写评审 Agent ID。',
+        commandRequired: '请填写命令。',
+        saved: '评审 Agent 已保存。',
+        deleted: '评审 Agent 已删除。',
+        close: '关闭评审 Agent 配置',
+      },
       event: {
         'task.created': '已创建',
         'task.assigned': '已分配',
+        'task.updated': '已更新',
         'task.commented': '已评论',
         'task.claimed': '已领取',
         'run.heartbeat': '心跳',
@@ -430,6 +560,14 @@ window.__ModuleLoader__.load({
         assigneeIdPlaceholder: '智能体或会话 ID',
         assigneeIdHint: '请填写智能体或会话的 DSH 会话 ID。',
         assign: '分配',
+        editOpen: '编辑任务…',
+        editHeading: '编辑任务',
+        blockedByLabel: '阻塞依赖（可选）',
+        blockedByPlaceholder: 'task_1，task_2',
+        blockedByHint: '填写逗号分隔的任务 ID，需先完成或取消这些任务才能领取。',
+        save: '保存修改',
+        saving: '保存中…',
+        updated: '任务已更新。',
         assignedHumanNote: '已分配给人工。请重新分配或选择“未分配”，才能在会话中运行。',
         accept: '验收通过',
         rejectOpen: '驳回…',
@@ -453,6 +591,7 @@ window.__ModuleLoader__.load({
         rejected: '任务已退回修改。',
         unblocked: '任务已解除阻塞。',
         cancelled: '任务已取消。',
+        reviewStarted: '智能体评审已启动。',
         done: '操作完成。',
       },
     }
@@ -630,6 +769,28 @@ window.__ModuleLoader__.load({
       .dw-activity-summary:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary, #4b63d8); outline-offset: 2px; border-radius: .25rem; }
       .dw-activity-count { padding: .0625rem .375rem; border-radius: 999px; background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.12)); color: var(--dsw-alias-label-secondary, #68707c); font-size: .6875rem; letter-spacing: 0; font-variant-numeric: tabular-nums; }
       .dw-activity-body { padding-top: .375rem; }
+      .dw-review-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .5rem; }
+      .dw-review-list { display: flex; flex-direction: column; gap: .5rem; margin: 0; padding: 0; list-style: none; }
+      .dw-review { display: flex; flex-direction: column; gap: .25rem; padding: .625rem .75rem; border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.16)); border-radius: .625rem; background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.06)); }
+      .dw-review-head { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem .5rem; }
+      .dw-review-name { font-size: .8125rem; font-weight: 600; overflow-wrap: anywhere; }
+      .dw-review-kind { color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .6875rem; }
+      .dw-review-verdict { color: var(--dsw-alias-label-secondary, #68707c); font-size: .75rem; font-weight: 600; }
+      .dw-review-meta { color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .6875rem; }
+      .dw-review-summary { margin: 0; color: var(--dsw-alias-label-primary, #20242a); font-size: .8125rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .dw-review-output { color: var(--dsw-alias-label-secondary, #68707c); font-size: .75rem; }
+      .dw-review-output summary { cursor: pointer; }
+      .dw-review-pre { margin: .375rem 0 0; padding: .5rem; max-height: 16rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--dsw-alias-bg-layer-1, #fff); border-radius: .5rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .6875rem; }
+      .dw-sheet--reviewers { width: min(42rem, 92vw); }
+      .dw-reviewer-list { display: flex; flex-direction: column; gap: .5rem; margin: 0; padding: 0; list-style: none; }
+      .dw-reviewer-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: .625rem .75rem; border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.16)); border-radius: .625rem; background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.06)); }
+      .dw-reviewer-main { display: flex; flex-direction: column; gap: .25rem; min-width: 0; flex: 1 1 14rem; }
+      .dw-reviewer-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: .375rem .5rem; }
+      .dw-reviewer-name { font-size: .8125rem; font-weight: 600; overflow-wrap: anywhere; }
+      .dw-reviewer-kind { color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .6875rem; }
+      .dw-reviewer-id { color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .6875rem; }
+      .dw-reviewer-command { color: var(--dsw-alias-label-secondary, #68707c); font-size: .75rem; overflow-wrap: anywhere; }
+      .dw-reviewer-actions { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: .25rem; }
       .dw-sheet-overlay { position: absolute; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: 1rem; background: color-mix(in srgb, var(--dsw-alias-label-primary, #20242a) 28%, transparent); }
       .dw-sheet { display: flex; flex-direction: column; width: min(35rem, 92vw); max-height: calc(100% - 2rem); overflow: hidden; background: var(--dsw-alias-bg-layer-1, #fff); border: 1px solid var(--dsw-alias-border-l2, rgba(127,135,148,.3)); border-radius: 1rem; box-shadow: 0 1.5rem 4rem rgba(0,0,0,.24); }
       .dw-sheet-form { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
@@ -708,7 +869,9 @@ window.__ModuleLoader__.load({
 
     async function loadTask(taskId) {
       const data = await requestJson(API_TASK + '?taskId=' + encodeURIComponent(String(taskId)))
-      return data.view || null
+      const view = data.view || null
+      if (view && Array.isArray(data.reviews)) view.reviews = data.reviews
+      return view
     }
 
     function buildCreateTaskPayload(input) {
@@ -746,6 +909,42 @@ window.__ModuleLoader__.load({
       return requestJson(API_ACTION, { method: 'POST', body: buildAssignPayload(taskId, assignee) })
     }
 
+    function buildUpdatePayload(taskId, input) {
+      const source = input || {}
+      const payload = { action: 'update-task', taskId: taskId }
+      if (source.title !== undefined) payload.title = String(source.title).trim()
+      if (source.description !== undefined) payload.description = typeof source.description === 'string' ? source.description : ''
+      if (source.priority !== undefined) payload.priority = PRIORITIES.indexOf(source.priority) !== -1 ? source.priority : 'normal'
+      if (source.workspace !== undefined) {
+        if (source.workspace === null) payload.workspace = null
+        else if (typeof source.workspace === 'object') {
+          const workspace = {}
+          if (typeof source.workspace.workspaceId === 'string' && source.workspace.workspaceId) workspace.workspaceId = source.workspace.workspaceId
+          if (typeof source.workspace.cwd === 'string' && source.workspace.cwd) workspace.cwd = source.workspace.cwd
+          payload.workspace = Object.keys(workspace).length > 0 ? workspace : null
+        }
+      }
+      if (Array.isArray(source.blockedBy)) {
+        const seen = {}
+        const blockedBy = []
+        source.blockedBy.forEach(function (entry) {
+          const id = typeof entry === 'string' ? entry.trim() : ''
+          if (!id || seen[id]) return
+          seen[id] = true
+          blockedBy.push(id)
+        })
+        payload.blockedBy = blockedBy
+      }
+      if (typeof source.expectedRevision === 'number' && Number.isInteger(source.expectedRevision) && source.expectedRevision >= 1) {
+        payload.expectedRevision = source.expectedRevision
+      }
+      return payload
+    }
+
+    async function updateTask(taskId, input) {
+      return requestJson(API_ACTION, { method: 'POST', body: buildUpdatePayload(taskId, input) })
+    }
+
     function buildStartPayload(taskId, options) {
       const opts = options || {}
       const sessionId = typeof opts.sessionId === 'string' ? opts.sessionId.trim() : ''
@@ -780,6 +979,24 @@ window.__ModuleLoader__.load({
       return requestJson(API_ACTION, { method: 'POST', body: { action: 'cancel-task', taskId: taskId } })
     }
 
+    async function runReview(taskId) {
+      return requestJson(API_ACTION, { method: 'POST', body: { action: 'run-review', taskId: taskId } })
+    }
+
+    function buildSaveReviewerPayload(reviewer, originalId) {
+      const payload = { action: 'save-reviewer', reviewer: reviewer }
+      if (typeof originalId === 'string' && originalId) payload.originalId = originalId
+      return payload
+    }
+
+    async function saveReviewer(reviewer, originalId) {
+      return requestJson(API_ACTION, { method: 'POST', body: buildSaveReviewerPayload(reviewer, originalId) })
+    }
+
+    async function deleteReviewer(reviewerId) {
+      return requestJson(API_ACTION, { method: 'POST', body: { action: 'delete-reviewer', reviewerId: reviewerId } })
+    }
+
     function actionsForStatus(status) {
       const list = ACTIONS_BY_STATUS[status]
       return Array.isArray(list) ? list.slice() : []
@@ -791,6 +1008,7 @@ window.__ModuleLoader__.load({
         runNew: actions.indexOf('run-new') !== -1,
         runSession: actions.indexOf('run-session') !== -1,
         assign: actions.indexOf('assign') !== -1,
+        edit: actions.indexOf('edit') !== -1,
         accept: actions.indexOf('accept') !== -1,
         reject: actions.indexOf('reject') !== -1,
         unblock: actions.indexOf('unblock') !== -1,
@@ -886,11 +1104,12 @@ window.__ModuleLoader__.load({
       let overflow = []
       if (status === 'open') {
         if (kind !== 'human') secondary = ['run-session']
-        overflow = ['assign', 'cancel']
+        overflow = ['edit', 'assign', 'cancel']
       } else if (status === 'review') {
         secondary = ['reject']
+        overflow = ['edit']
       } else if (status === 'in_progress' || status === 'blocked') {
-        overflow = ['cancel']
+        overflow = ['edit', 'cancel']
       }
       return { primary: primary, secondary: secondary, overflow: overflow }
     }
@@ -1199,6 +1418,244 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function ReviewersSheet(props) {
+      const t = typeof props.t === 'function' ? props.t : defaultT
+      const reviewers = Array.isArray(props.reviewers) ? props.reviewers : []
+      const [editingId, setEditingId] = React.useState(null)
+      const [idValue, setIdValue] = React.useState('')
+      const [nameValue, setNameValue] = React.useState('')
+      const [kindValue, setKindValue] = React.useState('local')
+      const [commandValue, setCommandValue] = React.useState('')
+      const [argsValue, setArgsValue] = React.useState('')
+      const [cwdValue, setCwdValue] = React.useState('')
+      const [hostValue, setHostValue] = React.useState('')
+      const [userValue, setUserValue] = React.useState('')
+      const [portValue, setPortValue] = React.useState('')
+      const [timeoutValue, setTimeoutValue] = React.useState('')
+      const [localError, setLocalError] = React.useState('')
+      const [deletingId, setDeletingId] = React.useState('')
+      const busy = props.busy === 'save-reviewer' || props.busy === 'delete-reviewer'
+      const editingExisting = editingId !== null && editingId !== ''
+      const errorText = localError || props.error || ''
+      const titleId = 'dsh-work-reviewers-title'
+
+      function startEdit(reviewer) {
+        const source = isObject(reviewer) ? reviewer : {}
+        setEditingId(source.id ? String(source.id) : '')
+        setIdValue(source.id ? String(source.id) : '')
+        setNameValue(source.name ? String(source.name) : '')
+        setKindValue(source.kind === 'remote' ? 'remote' : 'local')
+        setCommandValue(source.command ? String(source.command) : '')
+        setArgsValue(Array.isArray(source.args) ? source.args.join('\n') : '')
+        setCwdValue(source.cwd ? String(source.cwd) : '')
+        setHostValue(source.host ? String(source.host) : '')
+        setUserValue(source.user ? String(source.user) : '')
+        setPortValue(source.port !== undefined && source.port !== null ? String(source.port) : '')
+        setTimeoutValue(source.timeoutSeconds !== undefined && source.timeoutSeconds !== null ? String(source.timeoutSeconds) : '')
+        setLocalError('')
+        setDeletingId('')
+        if (typeof props.onDismissError === 'function') props.onDismissError()
+      }
+
+      function cancelEdit() {
+        if (busy) return
+        setEditingId(null)
+        setLocalError('')
+      }
+
+      function handleSubmit(event) {
+        event.preventDefault()
+        if (busy) return
+        const id = idValue.trim()
+        const command = commandValue.trim()
+        if (!id) { setLocalError(t('reviewers.idRequired')); return }
+        if (!command) { setLocalError(t('reviewers.commandRequired')); return }
+        const reviewer = { id: id, kind: kindValue === 'remote' ? 'remote' : 'local', command: command }
+        if (nameValue.trim()) reviewer.name = nameValue.trim()
+        const args = argsValue.split('\n').map(function (line) { return line.trim() }).filter(function (line) { return line.length > 0 })
+        if (args.length > 0) reviewer.args = args
+        if (cwdValue.trim()) reviewer.cwd = cwdValue.trim()
+        if (reviewer.kind === 'remote') {
+          if (hostValue.trim()) reviewer.host = hostValue.trim()
+          if (userValue.trim()) reviewer.user = userValue.trim()
+          if (portValue.trim()) reviewer.port = Number(portValue.trim())
+        }
+        if (timeoutValue.trim()) reviewer.timeoutSeconds = Number(timeoutValue.trim())
+        setLocalError('')
+        Promise.resolve(props.onSave(reviewer, editingExisting ? editingId : undefined)).then(function (outcome) {
+          if (outcome && outcome.ok) {
+            setEditingId(null)
+            setDeletingId('')
+          } else if (outcome && outcome.error) {
+            setLocalError(outcome.error)
+          }
+        })
+      }
+
+      function handleDelete(reviewerId) {
+        if (busy) return
+        setLocalError('')
+        Promise.resolve(props.onDelete(reviewerId)).then(function (outcome) {
+          if (outcome && outcome.ok) {
+            setDeletingId('')
+          } else if (outcome && outcome.error) {
+            setLocalError(outcome.error)
+          }
+        })
+      }
+
+      function handleKeyDown(event) {
+        if (!event || event.key !== 'Escape' || busy) return
+        if (typeof event.preventDefault === 'function') event.preventDefault()
+        if (editingId !== null) cancelEdit()
+        else if (typeof props.onClose === 'function') props.onClose()
+      }
+
+      function closeIfAllowed() {
+        if (busy) return
+        if (typeof props.onClose === 'function') props.onClose()
+      }
+
+      function field(id, label, control, hint) {
+        return h('div', { className: 'dw-field' },
+          h('label', { className: 'dw-label', htmlFor: id }, label),
+          control,
+          hint ? h('p', { className: 'dw-hint' }, hint) : null
+        )
+      }
+
+      function alertNode() {
+        if (!errorText) return null
+        return h('div', { className: 'dw-alert', role: 'alert' },
+          h('span', { className: 'dw-alert-text' }, errorText),
+          h('button', { type: 'button', className: 'dw-button dw-button--quiet dw-button--small', onClick: function () { setLocalError(''); if (typeof props.onDismissError === 'function') props.onDismissError() } }, t('dismiss'))
+        )
+      }
+
+      function reviewerSummary(reviewer) {
+        const kind = reviewer && reviewer.kind === 'remote' ? 'remote' : 'local'
+        const args = reviewer && Array.isArray(reviewer.args) && reviewer.args.length > 0 ? ' ' + reviewer.args.join(' ') : ''
+        if (kind === 'remote') {
+          const user = reviewer && reviewer.user ? reviewer.user + '@' : ''
+          const port = reviewer && reviewer.port ? ':' + String(reviewer.port) : ''
+          return 'ssh ' + user + (reviewer && reviewer.host ? String(reviewer.host) : '') + port + ' ' + (reviewer && reviewer.command ? String(reviewer.command) : '') + args
+        }
+        return (reviewer && reviewer.command ? String(reviewer.command) : '') + args
+      }
+
+      let content
+      if (editingId !== null) {
+        content = h('form', { className: 'dw-sheet-form', onSubmit: handleSubmit, noValidate: true },
+          h('div', { className: 'dw-sheet-head' },
+            h('h2', { id: titleId, className: 'dw-sheet-title' }, editingExisting ? t('reviewers.edit') : t('reviewers.add'))
+          ),
+          h('div', { className: 'dw-sheet-body' },
+            alertNode(),
+            field('dsh-work-reviewer-id', t('reviewers.idLabel'),
+              h('input', { id: 'dsh-work-reviewer-id', className: 'dw-input dw-mono', type: 'text', value: idValue, disabled: busy || editingExisting, onChange: function (event) { setIdValue(event.target.value) } }),
+              t('reviewers.idHint')
+            ),
+            field('dsh-work-reviewer-name', t('reviewers.nameLabel'),
+              h('input', { id: 'dsh-work-reviewer-name', className: 'dw-input', type: 'text', value: nameValue, disabled: busy, onChange: function (event) { setNameValue(event.target.value) } })
+            ),
+            field('dsh-work-reviewer-kind', t('reviewers.kindLabel'),
+              h('select', { id: 'dsh-work-reviewer-kind', className: 'dw-select', value: kindValue, disabled: busy, onChange: function (event) { setKindValue(event.target.value) } },
+                h('option', { value: 'local' }, t('review.kind.local')),
+                h('option', { value: 'remote' }, t('review.kind.remote'))
+              )
+            ),
+            field('dsh-work-reviewer-command', t('reviewers.commandLabel'),
+              h('input', { id: 'dsh-work-reviewer-command', className: 'dw-input dw-mono', type: 'text', value: commandValue, disabled: busy, onChange: function (event) { setCommandValue(event.target.value) } }),
+              t('reviewers.commandHint')
+            ),
+            field('dsh-work-reviewer-args', t('reviewers.argsLabel'),
+              h('textarea', { id: 'dsh-work-reviewer-args', className: 'dw-textarea dw-mono', rows: 3, value: argsValue, disabled: busy, onChange: function (event) { setArgsValue(event.target.value) } })
+            ),
+            field('dsh-work-reviewer-cwd', t('reviewers.cwdLabel'),
+              h('input', { id: 'dsh-work-reviewer-cwd', className: 'dw-input dw-mono', type: 'text', value: cwdValue, disabled: busy, onChange: function (event) { setCwdValue(event.target.value) } })
+            ),
+            kindValue === 'remote' ? field('dsh-work-reviewer-host', t('reviewers.hostLabel'),
+              h('input', { id: 'dsh-work-reviewer-host', className: 'dw-input dw-mono', type: 'text', value: hostValue, disabled: busy, onChange: function (event) { setHostValue(event.target.value) } })
+            ) : null,
+            kindValue === 'remote' ? h('div', { className: 'dw-form-grid' },
+              field('dsh-work-reviewer-user', t('reviewers.userLabel'),
+                h('input', { id: 'dsh-work-reviewer-user', className: 'dw-input dw-mono', type: 'text', value: userValue, disabled: busy, onChange: function (event) { setUserValue(event.target.value) } })
+              ),
+              field('dsh-work-reviewer-port', t('reviewers.portLabel'),
+                h('input', { id: 'dsh-work-reviewer-port', className: 'dw-input', type: 'text', inputMode: 'numeric', value: portValue, disabled: busy, onChange: function (event) { setPortValue(event.target.value) } })
+              )
+            ) : null,
+            field('dsh-work-reviewer-timeout', t('reviewers.timeoutLabel'),
+              h('input', { id: 'dsh-work-reviewer-timeout', className: 'dw-input', type: 'text', inputMode: 'decimal', value: timeoutValue, disabled: busy, onChange: function (event) { setTimeoutValue(event.target.value) } })
+            )
+          ),
+          h('div', { className: 'dw-sheet-foot' },
+            h('button', { type: 'button', className: 'dw-button', disabled: busy, onClick: cancelEdit }, t('reviewers.cancel')),
+            h('button', { type: 'submit', className: 'dw-button dw-button--primary', disabled: busy, 'aria-busy': props.busy === 'save-reviewer' ? 'true' : undefined }, busy ? t('reviewers.saving') : t('reviewers.save'))
+          )
+        )
+      } else {
+        const rows = reviewers.map(function (reviewer, index) {
+          const reviewerId = reviewer && reviewer.id ? String(reviewer.id) : 'reviewer-' + index
+          const kind = reviewer && reviewer.kind === 'remote' ? 'remote' : 'local'
+          const confirming = deletingId === reviewerId
+          return h('li', { key: reviewerId, className: 'dw-reviewer-row' },
+            h('div', { className: 'dw-reviewer-main' },
+              h('div', { className: 'dw-reviewer-title' },
+                h('span', { className: 'dw-reviewer-name' }, String(reviewer && (reviewer.name || reviewer.id) ? (reviewer.name || reviewer.id) : '')),
+                h('span', { className: 'dw-reviewer-kind' }, t('review.kind.' + kind)),
+                h('span', { className: 'dw-reviewer-id dw-mono' }, reviewerId)
+              ),
+              h('div', { className: 'dw-reviewer-command dw-mono' }, reviewerSummary(reviewer))
+            ),
+            h('div', { className: 'dw-reviewer-actions' },
+              confirming
+                ? [
+                    h('button', { key: 'confirm', type: 'button', className: 'dw-button dw-button--danger dw-button--small', disabled: busy, onClick: function () { handleDelete(reviewerId) } }, t('reviewers.confirmDelete')),
+                    h('button', { key: 'keep', type: 'button', className: 'dw-button dw-button--quiet dw-button--small', disabled: busy, onClick: function () { setDeletingId('') } }, t('reviewers.keep')),
+                  ]
+                : [
+                    h('button', { key: 'edit', type: 'button', className: 'dw-button dw-button--small', disabled: busy, onClick: function () { startEdit(reviewer) } }, t('reviewers.edit')),
+                    h('button', { key: 'delete', type: 'button', className: 'dw-button dw-button--quiet dw-button--small', disabled: busy, onClick: function () { setDeletingId(reviewerId) } }, t('reviewers.delete')),
+                  ]
+            )
+          )
+        })
+        content = h('div', { className: 'dw-sheet-form' },
+          h('div', { className: 'dw-sheet-head' },
+            h('h2', { id: titleId, className: 'dw-sheet-title' }, t('reviewers.title'))
+          ),
+          h('div', { className: 'dw-sheet-body' },
+            alertNode(),
+            h('p', { className: 'dw-hint' }, t('reviewers.hint')),
+            reviewers.length === 0
+              ? h('p', { className: 'dw-muted' }, t('reviewers.empty'))
+              : h('ul', { className: 'dw-reviewer-list' }, ...rows)
+          ),
+          h('div', { className: 'dw-sheet-foot' },
+            h('button', { type: 'button', className: 'dw-button dw-button--quiet', disabled: busy, onClick: closeIfAllowed }, t('reviewers.close')),
+            h('button', { type: 'button', className: 'dw-button dw-button--primary', disabled: busy, onClick: function () { startEdit(null) } }, t('reviewers.add'))
+          )
+        )
+      }
+
+      return h('div', {
+        className: 'dw-sheet-overlay',
+        onClick: function (event) {
+          if (event && event.target === event.currentTarget) closeIfAllowed()
+        },
+      },
+        h('div', {
+          className: 'dw-sheet dw-sheet--reviewers',
+          role: 'dialog',
+          'aria-modal': 'true',
+          'aria-labelledby': titleId,
+          onKeyDown: handleKeyDown,
+          onClick: function (event) { if (event && typeof event.stopPropagation === 'function') event.stopPropagation() },
+        }, content)
+      )
+    }
+
     function TaskCard(props) {
       const t = typeof props.t === 'function' ? props.t : defaultT
       const task = props.task || {}
@@ -1271,6 +1728,11 @@ window.__ModuleLoader__.load({
       const [assignKind, setAssignKind] = React.useState('agent')
       const [assigneeInput, setAssigneeInput] = React.useState('')
       const [rejectReason, setRejectReason] = React.useState('')
+      const [editTitle, setEditTitle] = React.useState('')
+      const [editDescription, setEditDescription] = React.useState('')
+      const [editPriority, setEditPriority] = React.useState('normal')
+      const [editWorkspace, setEditWorkspace] = React.useState('')
+      const [editBlockedBy, setEditBlockedBy] = React.useState('')
       const [inputError, setInputError] = React.useState('')
       const busy = props.busy || ''
       const busyAny = busy !== ''
@@ -1416,6 +1878,38 @@ window.__ModuleLoader__.load({
         runDetail('assign', function () { return assignTask(task.id, assignee) }, t('action.assigned'), 'assign')
       }
 
+      function startEdit() {
+        setMoreOpen(false)
+        setInputError('')
+        setEditTitle(task ? String(task.title || '') : '')
+        setEditDescription(task && typeof task.description === 'string' ? task.description : '')
+        setEditPriority(task && PRIORITIES.indexOf(task.priority) !== -1 ? task.priority : 'normal')
+        setEditWorkspace(workspaceOptionValue(task && task.workspace))
+        setEditBlockedBy(task && Array.isArray(task.blockedBy) ? task.blockedBy.join(', ') : '')
+        setOpenAction('edit')
+      }
+
+      function runEdit() {
+        const trimmed = editTitle.trim()
+        if (!trimmed) { setInputError(t('form.titleRequired')); return }
+        const blockedBy = editBlockedBy.split(',').map(function (entry) { return entry.trim() }).filter(Boolean)
+        let workspace = null
+        if (editWorkspace) {
+          const selected = (Array.isArray(props.workspaces) ? props.workspaces : []).find(function (item) { return workspaceOptionValue(item) === editWorkspace })
+          if (selected) workspace = toTaskWorkspace(selected)
+          else if (task && task.workspace && workspaceOptionValue(task.workspace) === editWorkspace) workspace = task.workspace
+        }
+        runDetail('edit', function () {
+          return updateTask(task.id, {
+            title: trimmed,
+            description: editDescription,
+            priority: editPriority,
+            workspace: workspace,
+            blockedBy: blockedBy,
+          })
+        }, t('action.updated'), 'edit')
+      }
+
       function runAccept() {
         runDetail('accept', function () { return acceptTask(task.id) }, t('action.accepted'), '')
       }
@@ -1430,6 +1924,10 @@ window.__ModuleLoader__.load({
 
       function runCancel() {
         runDetail('cancel', function () { return cancelTask(task.id) }, t('action.cancelled'), 'cancel')
+      }
+
+      function runAgentReview() {
+        runDetail('run-review', function () { return runReview(task.id) }, t('action.reviewStarted'), '')
       }
 
       const actionChildren = []
@@ -1482,6 +1980,17 @@ window.__ModuleLoader__.load({
 
         if (hasOverflow && moreOpen) {
           const items = groups.overflow.map(function (action) {
+            if (action === 'edit') {
+              return h('button', {
+                key: 'edit',
+                type: 'button',
+                className: 'dw-button dw-button--quiet',
+                disabled: busyAny,
+                'aria-expanded': openAction === 'edit' ? 'true' : 'false',
+                'aria-controls': 'dsh-work-edit',
+                onClick: function () { setMoreOpen(false); if (openAction === 'edit') setOpenAction(''); else startEdit() },
+              }, t('action.editOpen'))
+            }
             if (action === 'assign') {
               return h('button', {
                 key: 'assign',
@@ -1547,6 +2056,56 @@ window.__ModuleLoader__.load({
           ),
           h('div', { className: 'dw-action-row' },
             h('button', { type: 'button', className: 'dw-button', disabled: busyAny, 'aria-busy': busy === 'assign' ? 'true' : undefined, onClick: function () { runAssign() } }, busy === 'assign' ? t('action.working') : t('action.assign'))
+          )
+        ))
+      }
+
+      if (groups.overflow.indexOf('edit') !== -1 && openAction === 'edit') {
+        const workspaceOptions = []
+        const seenWorkspace = {}
+        ;(Array.isArray(props.workspaces) ? props.workspaces : []).forEach(function (workspace) {
+          const value = workspaceOptionValue(workspace)
+          if (!value || seenWorkspace[value]) return
+          seenWorkspace[value] = true
+          const label = workspace && (workspace.title || workspace.path || workspace.id) ? (workspace.title || workspace.path || workspace.id) : value
+          workspaceOptions.push({ value: value, label: String(label) })
+        })
+        if (editWorkspace && !seenWorkspace[editWorkspace]) {
+          workspaceOptions.push({ value: editWorkspace, label: task.workspace ? formatWorkspace(task.workspace, t) : editWorkspace })
+        }
+        actionChildren.push(h('div', { id: 'dsh-work-edit', className: 'dw-action-panel' },
+          h('h3', { className: 'dw-detail-minilabel' }, t('action.editHeading')),
+          h('div', { className: 'dw-field' },
+            h('label', { className: 'dw-label', htmlFor: 'dsh-work-edit-title' }, t('form.titleLabel')),
+            h('input', { id: 'dsh-work-edit-title', className: 'dw-input', type: 'text', value: editTitle, placeholder: t('form.titlePlaceholder'), required: true, maxLength: 200, disabled: busyAny, onChange: function (event) { setEditTitle(event.target.value) } })
+          ),
+          h('div', { className: 'dw-field' },
+            h('label', { className: 'dw-label', htmlFor: 'dsh-work-edit-description' }, t('form.descriptionLabel')),
+            h('textarea', { id: 'dsh-work-edit-description', className: 'dw-textarea', rows: 4, value: editDescription, placeholder: t('form.descriptionPlaceholder'), disabled: busyAny, onChange: function (event) { setEditDescription(event.target.value) } })
+          ),
+          h('div', { className: 'dw-form-grid' },
+            h('div', { className: 'dw-field' },
+              h('label', { className: 'dw-label', htmlFor: 'dsh-work-edit-priority' }, t('form.priorityLabel')),
+              h('select', { id: 'dsh-work-edit-priority', className: 'dw-select', value: editPriority, disabled: busyAny, onChange: function (event) { setEditPriority(event.target.value) } },
+                PRIORITIES.map(function (value) { return h('option', { key: value, value: value }, t('priority.' + value)) })
+              )
+            ),
+            h('div', { className: 'dw-field' },
+              h('label', { className: 'dw-label', htmlFor: 'dsh-work-edit-workspace' }, t('form.workspaceLabel')),
+              h('select', { id: 'dsh-work-edit-workspace', className: 'dw-select', value: editWorkspace, disabled: busyAny, onChange: function (event) { setEditWorkspace(event.target.value) } },
+                h('option', { value: '' }, t('form.workspaceNone')),
+                workspaceOptions.map(function (option) { return h('option', { key: option.value, value: option.value }, option.label) })
+              )
+            )
+          ),
+          h('div', { className: 'dw-field' },
+            h('label', { className: 'dw-label', htmlFor: 'dsh-work-edit-blockedby' }, t('action.blockedByLabel')),
+            h('input', { id: 'dsh-work-edit-blockedby', className: 'dw-input dw-mono', type: 'text', value: editBlockedBy, placeholder: t('action.blockedByPlaceholder'), disabled: busyAny, onChange: function (event) { setEditBlockedBy(event.target.value) } }),
+            h('p', { className: 'dw-hint' }, t('action.blockedByHint'))
+          ),
+          h('div', { className: 'dw-action-row' },
+            h('button', { type: 'button', className: 'dw-button', disabled: busyAny, onClick: function () { setOpenAction('') } }, t('form.cancel')),
+            h('button', { type: 'button', className: 'dw-button dw-button--primary', disabled: busyAny, 'aria-busy': busy === 'edit' ? 'true' : undefined, onClick: function () { runEdit() } }, busy === 'edit' ? t('action.saving') : t('action.save'))
           )
         ))
       }
@@ -1692,6 +2251,56 @@ window.__ModuleLoader__.load({
         ))
       }
 
+      const reviews = Array.isArray(props.reviews) ? props.reviews : []
+      const reviewAgents = Array.isArray(props.reviewAgents) ? props.reviewAgents : []
+      if (reviewAgents.length > 0 || reviews.length > 0) {
+        const anyReviewRunning = reviews.some(function (review) { return review && review.status === 'running' })
+        const reviewChildren = []
+        if (task.status === 'review' && reviewAgents.length > 0) {
+          reviewChildren.push(h('div', { className: 'dw-review-toolbar' },
+            h('p', { className: 'dw-hint' }, t('review.hint')),
+            h('button', {
+              type: 'button',
+              className: 'dw-button dw-button--small',
+              disabled: busyAny || anyReviewRunning,
+              'aria-busy': busy === 'run-review' ? 'true' : undefined,
+              onClick: runAgentReview,
+            }, busy === 'run-review' ? t('action.working') : t('review.run'))
+          ))
+        }
+        if (reviews.length === 0) {
+          reviewChildren.push(h('p', { className: 'dw-muted' }, t('review.empty')))
+        } else {
+          const ordered = reviews.slice().sort(function (a, b) { return (b && b.startedAt ? b.startedAt : 0) - (a && a.startedAt ? a.startedAt : 0) })
+          reviewChildren.push(h('ul', { className: 'dw-review-list' }, ordered.map(function (review, index) {
+            const status = review && typeof review.status === 'string' ? review.status : 'failed'
+            const kind = review && review.kind === 'remote' ? 'remote' : 'local'
+            const trigger = review && review.trigger === 'manual' ? 'manual' : 'auto'
+            const verdict = review && typeof review.verdict === 'string' ? review.verdict : ''
+            const meta = [t('review.trigger.' + trigger), review && review.startedAt ? formatTimestamp(review.startedAt) : ''].filter(Boolean).join(' · ')
+            return h('li', { key: review && review.id ? String(review.id) : 'review-' + index, className: 'dw-review' },
+              h('div', { className: 'dw-review-head' },
+                h('span', { className: 'dw-review-name' }, String(review && (review.reviewerName || review.reviewerId) ? (review.reviewerName || review.reviewerId) : '')),
+                h('span', { className: 'dw-review-kind' }, t('review.kind.' + kind)),
+                h('span', { className: 'dw-run-status dw-run-status--' + status }, t('review.status.' + status)),
+                verdict ? h('span', { className: 'dw-review-verdict' }, t('review.verdict.' + verdict)) : null
+              ),
+              meta ? h('div', { className: 'dw-review-meta' }, meta) : null,
+              review && review.summary ? h('p', { className: 'dw-review-summary' }, String(review.summary)) : null,
+              review && review.error ? h('p', { className: 'dw-error-note' }, String(review.error)) : null,
+              review && review.output ? h('details', { className: 'dw-review-output' },
+                h('summary', null, t('review.output')),
+                h('pre', { className: 'dw-review-pre' }, String(review.output))
+              ) : null
+            )
+          })))
+        }
+        bodyChildren.push(h('section', { className: 'dw-section' },
+          h('h3', { className: 'dw-section-title' }, t('review.title')),
+          ...reviewChildren
+        ))
+      }
+
       const activityChildren = []
       if (events.length === 0) {
         activityChildren.push(h('p', { className: 'dw-muted' }, t('detail.noEvents')))
@@ -1745,6 +2354,7 @@ window.__ModuleLoader__.load({
       const [stateError, setStateError] = React.useState('')
       const [filter, setFilter] = React.useState('active')
       const [sheetOpen, setSheetOpen] = React.useState(false)
+      const [reviewersOpen, setReviewersOpen] = React.useState(false)
       const [selectedId, setSelectedId] = React.useState(null)
       const [detail, setDetail] = React.useState(null)
       const [detailLoading, setDetailLoading] = React.useState(false)
@@ -1754,6 +2364,7 @@ window.__ModuleLoader__.load({
       const [actionError, setActionError] = React.useState('')
       const [notice, setNotice] = React.useState('')
       const [formError, setFormError] = React.useState('')
+      const [reviewersError, setReviewersError] = React.useState('')
 
       const fetchState = React.useCallback(function (options) {
         const initial = !!(options && options.initial)
@@ -1916,6 +2527,32 @@ window.__ModuleLoader__.load({
         })
       }
 
+      function handleSaveReviewer(reviewer, originalId) {
+        setReviewersError('')
+        return performAction('save-reviewer', function () { return saveReviewer(reviewer, originalId) }).then(function (outcome) {
+          if (!mountedRef.current) return outcome
+          if (!outcome.ok) {
+            if (!outcome.skipped) setReviewersError(outcome.error || tRef.current('error.unknown'))
+            return outcome
+          }
+          setNotice(tRef.current('reviewers.saved'))
+          return outcome
+        })
+      }
+
+      function handleDeleteReviewer(reviewerId) {
+        setReviewersError('')
+        return performAction('delete-reviewer', function () { return deleteReviewer(reviewerId) }).then(function (outcome) {
+          if (!mountedRef.current) return outcome
+          if (!outcome.ok) {
+            if (!outcome.skipped) setReviewersError(outcome.error || tRef.current('error.unknown'))
+            return outcome
+          }
+          setNotice(tRef.current('reviewers.deleted'))
+          return outcome
+        })
+      }
+
       function runDetailAction(key, runFactory, message) {
         setActionError('')
         setNotice('')
@@ -1936,6 +2573,11 @@ window.__ModuleLoader__.load({
       const counts = filterCounts(tasks)
       const boardName = snapshot && snapshot.board && typeof snapshot.board.name === 'string' ? snapshot.board.name : ''
       const detailView = detail && detail.task && detail.task.id === selectedId ? detail : null
+      const reviewAgents = snapshot && Array.isArray(snapshot.reviewAgents) ? snapshot.reviewAgents : []
+      const snapshotReviews = snapshot && snapshot.reviews && Array.isArray(snapshot.reviews[selectedId]) ? snapshot.reviews[selectedId] : null
+      const selectedReviews = snapshotReviews !== null
+        ? snapshotReviews
+        : (detailView && Array.isArray(detailView.reviews) ? detailView.reviews : [])
       const visibleTasks = tasksForFilter(tasks, filter)
       const visibleStatuses = statusesForFilter(filter)
       const filterEmpty = tasks.length > 0 && visibleTasks.length === 0
@@ -1950,6 +2592,12 @@ window.__ModuleLoader__.load({
               h('p', { className: 'dw-subtitle' }, t('subtitle'))
             ),
             h('div', { className: 'dw-header-actions' },
+              h('button', {
+                type: 'button',
+                className: 'dw-button',
+                'aria-haspopup': 'dialog',
+                onClick: function () { setReviewersError(''); setReviewersOpen(true) },
+              }, t('reviewers.open')),
               h('button', {
                 type: 'button',
                 ref: newTaskButtonRef,
@@ -2014,6 +2662,9 @@ window.__ModuleLoader__.load({
                 taskId: selectedId,
                 task: selectedTask,
                 view: detailView,
+                workspaces: workspaces,
+                reviews: selectedReviews,
+                reviewAgents: reviewAgents,
                 loading: detailLoading,
                 error: detailError,
                 busy: busy,
@@ -2034,6 +2685,20 @@ window.__ModuleLoader__.load({
             onCreate: handleCreate,
             onCancel: closeSheet,
             onDismissError: function () { setFormError('') },
+          }) : null,
+          reviewersOpen ? h(ReviewersSheet, {
+            t: t,
+            reviewers: reviewAgents,
+            busy: busy,
+            error: reviewersError,
+            onSave: handleSaveReviewer,
+            onDelete: handleDeleteReviewer,
+            onClose: function () {
+              if (busy) return
+              setReviewersOpen(false)
+              setReviewersError('')
+            },
+            onDismissError: function () { setReviewersError('') },
           }) : null
         )
       )
@@ -2112,6 +2777,8 @@ window.__ModuleLoader__.load({
       createTask: createTask,
       buildAssignPayload: buildAssignPayload,
       assignTask: assignTask,
+      buildUpdatePayload: buildUpdatePayload,
+      updateTask: updateTask,
       buildStartPayload: buildStartPayload,
       startTask: startTask,
       buildRejectPayload: buildRejectPayload,
@@ -2119,6 +2786,10 @@ window.__ModuleLoader__.load({
       acceptTask: acceptTask,
       unblockTask: unblockTask,
       cancelTask: cancelTask,
+      runReview: runReview,
+      buildSaveReviewerPayload: buildSaveReviewerPayload,
+      saveReviewer: saveReviewer,
+      deleteReviewer: deleteReviewer,
       actionsForStatus: actionsForStatus,
       capabilities: capabilities,
       computeStats: computeStats,
@@ -2149,6 +2820,7 @@ window.__ModuleLoader__.load({
       TaskCard: TaskCard,
       CreateTaskForm: CreateTaskForm,
       NewTaskSheet: NewTaskSheet,
+      ReviewersSheet: ReviewersSheet,
       WorkBoardIcon: WorkBoardIcon,
     }
 

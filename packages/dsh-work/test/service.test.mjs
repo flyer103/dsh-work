@@ -290,6 +290,103 @@ test('assignTask requires a human, validates state and assignee, and honors CAS'
   expectCode(() => service.assignTask(cancelled.id, { actor: HUMAN, assignee: { kind: 'unassigned' } }), 'invalid_state')
 })
 
+test('updateTask updates content and dependencies, validates inputs and honors CAS', (t) => {
+  const { service, clock } = createBoard(t)
+  const blockerA = makeTask(service, { title: 'Blocker A' })
+  const blockerB = makeTask(service, { title: 'Blocker B' })
+  const task = makeTask(service, { title: 'Before', description: 'old', priority: 'low' })
+
+  const updated = service.updateTask(task.id, {
+    actor: HUMAN,
+    title: '  After  ',
+    description: 'new description',
+    priority: 'urgent',
+    workspace: { workspaceId: 'ws-update', cwd: '/tmp/update' },
+    blockedBy: [blockerA.id],
+  })
+  assert.equal(updated.task.title, 'After')
+  assert.equal(updated.task.description, 'new description')
+  assert.equal(updated.task.priority, 'urgent')
+  assert.deepEqual(updated.task.workspace, { workspaceId: 'ws-update', cwd: '/tmp/update' })
+  assert.deepEqual(updated.task.blockedBy, [blockerA.id])
+  assert.equal(updated.task.revision, task.revision + 1)
+  assert.equal(updated.task.updatedAt, clock.now)
+  const event = updated.events[updated.events.length - 1]
+  assert.equal(event.type, 'task.updated')
+  assert.deepEqual(event.actor, HUMAN)
+  assert.equal(event.data.changes.title, 'After')
+  assert.equal(event.data.changes.priority, 'urgent')
+
+  const partial = service.updateTask(task.id, { actor: HUMAN, priority: 'high' })
+  assert.equal(partial.task.title, 'After')
+  assert.equal(partial.task.description, 'new description')
+  assert.equal(partial.task.priority, 'high')
+  assert.deepEqual(partial.task.blockedBy, [blockerA.id])
+  assert.equal(partial.task.revision, updated.task.revision + 1)
+
+  const cleared = service.updateTask(task.id, { actor: HUMAN, workspace: null, blockedBy: [] })
+  assert.equal(cleared.task.workspace, null)
+  assert.deepEqual(cleared.task.blockedBy, [])
+
+  for (const bad of [
+    {},
+    { status: 'done' },
+    { title: '' },
+    { title: '   ' },
+    { title: 't'.repeat(201) },
+    { title: 5 },
+    { description: 5 },
+    { description: 'd'.repeat(20001) },
+    { priority: 'critical' },
+    { blockedBy: 'task_a' },
+    { blockedBy: [5] },
+    { blockedBy: [blockerA.id, blockerA.id] },
+    { blockedBy: ['task_missing_update_blocker'] },
+    { blockedBy: [task.id] },
+    { workspace: { cwd: 5 } },
+    { workspace: { other: 'x' } },
+  ]) {
+    expectCode(() => service.updateTask(task.id, { actor: HUMAN, ...bad }), 'invalid_input')
+  }
+  const cycleA = makeTask(service, { title: 'Cycle A' })
+  const cycleB = makeTask(service, { title: 'Cycle B', blockedBy: [cycleA.id] })
+  expectCode(() => service.updateTask(cycleA.id, { actor: HUMAN, blockedBy: [cycleB.id] }), 'invalid_input')
+  expectCode(() => service.updateTask(task.id, { title: 'No actor' }), 'invalid_input')
+  expectCode(() => service.updateTask(task.id, { actor: { kind: 'robot', id: 'r' }, title: 'Bad' }), 'invalid_input')
+  expectCode(() => service.updateTask(task.id, { actor: AGENT_A, title: 'Agent' }), 'forbidden')
+  expectCode(() => service.updateTask(task.id, { actor: { kind: 'system', id: 's' }, title: 'System' }), 'forbidden')
+  expectCode(() => service.updateTask('task_missing_update', { actor: HUMAN, title: 'Missing' }), 'task_not_found')
+
+  const afterFailures = service.getTask(task.id)
+  assert.equal(afterFailures.task.revision, cleared.task.revision)
+  assert.equal(afterFailures.events.length, cleared.events.length)
+  assert.equal(afterFailures.task.title, 'After')
+
+  expectCode(() => service.updateTask(task.id, { actor: HUMAN, title: 'Stale', expectedRevision: cleared.task.revision + 5 }), 'revision_conflict')
+  const afterConflict = service.getTask(task.id)
+  assert.equal(afterConflict.task.revision, cleared.task.revision)
+  assert.equal(afterConflict.task.title, 'After')
+  const casUpdated = service.updateTask(task.id, { actor: HUMAN, title: 'CAS applied', expectedRevision: cleared.task.revision })
+  assert.equal(casUpdated.task.title, 'CAS applied')
+  assert.equal(casUpdated.task.revision, cleared.task.revision + 1)
+
+  const active = makeTask(service, { title: 'Active update' })
+  const claimView = claim(service, active.id)
+  const activeUpdated = service.updateTask(active.id, { actor: HUMAN, title: 'Updated while active' })
+  assert.equal(activeUpdated.task.status, 'in_progress')
+  assert.equal(activeUpdated.task.activeRunId, claimView.task.activeRunId)
+  assert.equal(activeUpdated.task.title, 'Updated while active')
+  service.completeTask(active.id, { runId: claimView.task.activeRunId, leaseToken: claimView.leaseToken, summary: 'done' })
+  const reviewUpdated = service.updateTask(active.id, { actor: HUMAN, description: 'Updated in review' })
+  assert.equal(reviewUpdated.task.status, 'review')
+  service.acceptTask(active.id, { actor: HUMAN })
+  expectCode(() => service.updateTask(active.id, { actor: HUMAN, title: 'Done edit' }), 'invalid_state')
+
+  const cancelled = makeTask(service, { title: 'Cancelled update' })
+  service.cancelTask(cancelled.id, { actor: HUMAN })
+  expectCode(() => service.updateTask(cancelled.id, { actor: HUMAN, title: 'Cancelled edit' }), 'invalid_state')
+})
+
 test('heartbeatTask extends the lease, rotates leaseMs and rejects wrong leases', (t) => {
   const { service, clock } = createBoard(t)
   const task = makeTask(service)

@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { StringDecoder } from 'node:string_decoder'
 import { WorkBoardError, errorMessage } from './errors.js'
 
 export const DEFAULT_REVIEW_TIMEOUT_SECONDS = 300
@@ -35,7 +36,7 @@ export function normalizeReviewAgent(raw, path, warn) {
     warn(path + ' must be a plain object; entry skipped')
     return null
   }
-  if (!rejectUnknownKeys(raw, ['id', 'name', 'kind', 'command', 'args', 'cwd', 'host', 'user', 'port', 'timeoutSeconds'], path, warn)) return null
+  if (!rejectUnknownKeys(raw, ['id', 'name', 'kind', 'command', 'args', 'cwd', 'host', 'user', 'port', 'timeoutSeconds', 'environmentId'], path, warn)) return null
   if (!isNonEmptyString(raw.id)) {
     warn(path + '.id must be a non-empty string; entry skipped')
     return null
@@ -50,6 +51,10 @@ export function normalizeReviewAgent(raw, path, warn) {
   }
   if (raw.name !== undefined && !isNonEmptyString(raw.name)) {
     warn(path + '.name must be a non-empty string; entry skipped')
+    return null
+  }
+  if (raw.environmentId !== undefined && !isNonEmptyString(raw.environmentId)) {
+    warn(path + '.environmentId must be a non-empty string; entry skipped')
     return null
   }
   if (raw.args !== undefined && (!Array.isArray(raw.args) || raw.args.some((entry) => typeof entry !== 'string'))) {
@@ -73,6 +78,7 @@ export function normalizeReviewAgent(raw, path, warn) {
     timeoutSeconds: raw.timeoutSeconds !== undefined ? raw.timeoutSeconds : DEFAULT_REVIEW_TIMEOUT_SECONDS,
   }
   if (raw.cwd !== undefined) agent.cwd = raw.cwd.trim()
+  if (raw.environmentId !== undefined) agent.environmentId = raw.environmentId.trim()
   if (agent.kind === 'remote') {
     if (!isNonEmptyString(raw.host)) {
       warn(path + '.host is required for a remote agent; entry skipped')
@@ -100,16 +106,16 @@ export function normalizeReviewAgents(value, warn) {
   const report = typeof warn === 'function' ? warn : () => {}
   if (value === undefined || value === null) return []
   if (!Array.isArray(value)) {
-    report('reviewAgents must be an array; agent reviews are disabled')
+    report('agents must be an array; agent runs are disabled')
     return []
   }
   const agents = []
   const seen = new Set()
   for (let index = 0; index < value.length; index += 1) {
-    const agent = normalizeReviewAgent(value[index], 'reviewAgents[' + index + ']', report)
+    const agent = normalizeReviewAgent(value[index], 'agents[' + index + ']', report)
     if (!agent) continue
     if (seen.has(agent.id)) {
-      report('reviewAgents[' + index + '].id duplicates ' + agent.id + '; entry skipped')
+      report('agents[' + index + '].id duplicates ' + agent.id + '; entry skipped')
       continue
     }
     seen.add(agent.id)
@@ -124,6 +130,10 @@ export function validateReviewAgent(raw, label = 'reviewer') {
   if (!agent) return { ok: false, error: errors[0] || label + ' is invalid' }
   return { ok: true, agent }
 }
+
+export const normalizeAgent = normalizeReviewAgent
+export const normalizeAgents = normalizeReviewAgents
+export const validateAgent = validateReviewAgent
 
 export function buildReviewPrompt({ task }) {
   const result = isPlainObject(task && task.result) ? task.result : {}
@@ -158,17 +168,62 @@ export function buildReviewPrompt({ task }) {
 }
 
 export function parseReviewOutput(stdout) {
-  const text = typeof stdout === 'string' ? stdout : ''
-  let verdict = 'unknown'
-  let summary = ''
-  const lines = text.split(/\r?\n/)
-  for (const line of lines) {
-    const verdictMatch = /^\s*REVIEW_VERDICT:\s*(pass|fail)\s*$/i.exec(line)
-    if (verdictMatch) verdict = verdictMatch[1].toLowerCase()
-    const summaryMatch = /^\s*REVIEW_SUMMARY:\s*(.*)$/i.exec(line)
-    if (summaryMatch) summary = summaryMatch[1].trim()
+  const parser = createReviewOutputParser()
+  if (typeof stdout === 'string') parser.push(stdout)
+  return parser.finish()
+}
+
+export function createLineBuffer(onLine) {
+  const decoder = new StringDecoder('utf8')
+  let pending = ''
+  let discarded = false
+  const maxLineLength = 64 * 1024
+  function emit(line) {
+    onLine(line.replace(/\r$/, ''))
   }
-  return { verdict, summary: summary.slice(0, REVIEW_SUMMARY_MAX) }
+  return {
+    push(chunk) {
+      pending += typeof chunk === 'string' ? chunk : Buffer.isBuffer(chunk) ? decoder.write(chunk) : String(chunk)
+      let index
+      while ((index = pending.indexOf('\n')) !== -1) {
+        const line = pending.slice(0, index)
+        pending = pending.slice(index + 1)
+        if (discarded) {
+          discarded = false
+          continue
+        }
+        emit(line)
+      }
+      if (pending.length > maxLineLength) {
+        pending = ''
+        discarded = true
+      }
+    },
+    finish() {
+      pending += decoder.end()
+      if (pending.length > 0 && !discarded) emit(pending)
+      pending = ''
+      discarded = false
+    },
+  }
+}
+
+export function createReviewOutputParser() {
+  const parsed = { verdict: 'unknown', summary: '' }
+  const buffer = createLineBuffer((line) => {
+    const normalized = line.replace(/^\s*[•*-]\s+/, '')
+    const verdictMatch = /^\s*REVIEW_VERDICT:\s*(pass|fail)\s*$/i.exec(normalized)
+    if (verdictMatch) parsed.verdict = verdictMatch[1].toLowerCase()
+    const summaryMatch = /^\s*REVIEW_SUMMARY:\s*(.*)$/i.exec(normalized)
+    if (summaryMatch) parsed.summary = summaryMatch[1].trim().slice(0, REVIEW_SUMMARY_MAX)
+  })
+  return {
+    push(chunk) { buffer.push(chunk) },
+    finish() {
+      buffer.finish()
+      return { verdict: parsed.verdict, summary: parsed.summary }
+    },
+  }
 }
 
 function quotePosix(value) {
@@ -208,7 +263,7 @@ function boundedCollector(max) {
   }
 }
 
-export function spawnReview({ agent, prompt, cwd, spawnFn, env }) {
+export function spawnReview({ agent, prompt, cwd, spawnFn, env, onStdout }) {
   const spawnProcess = typeof spawnFn === 'function' ? spawnFn : spawn
   const stdout = boundedCollector(REVIEW_OUTPUT_MAX)
   const stderr = boundedCollector(REVIEW_ERROR_MAX)
@@ -221,7 +276,10 @@ export function spawnReview({ agent, prompt, cwd, spawnFn, env }) {
   let killTimer
   let resolvePromise
   const promise = new Promise((resolve) => { resolvePromise = resolve })
-  const timeoutMs = Math.max(1, Math.trunc(agent.timeoutSeconds * 1000))
+  const timeoutSeconds = typeof agent.timeoutSeconds === 'number' && Number.isFinite(agent.timeoutSeconds) && agent.timeoutSeconds > 0
+    ? agent.timeoutSeconds
+    : DEFAULT_REVIEW_TIMEOUT_SECONDS
+  const timeoutMs = Math.max(1, Math.trunc(timeoutSeconds * 1000))
 
   function finish(code, signal) {
     if (settled) return
@@ -278,7 +336,17 @@ export function spawnReview({ agent, prompt, cwd, spawnFn, env }) {
     spawnError = errorMessage(error)
     finish(null, null)
   })
-  if (child.stdout && typeof child.stdout.on === 'function') child.stdout.on('data', (chunk) => stdout.push(chunk))
+  if (child.stdout && typeof child.stdout.on === 'function') {
+    child.stdout.on('data', (chunk) => {
+      stdout.push(chunk)
+      if (typeof onStdout === 'function') {
+        try {
+          onStdout(chunk)
+        } catch {
+        }
+      }
+    })
+  }
   if (child.stderr && typeof child.stderr.on === 'function') child.stderr.on('data', (chunk) => stderr.push(chunk))
   child.on('close', (code, signal) => finish(code, signal))
   if (child.stdin && typeof child.stdin.on === 'function') {
@@ -290,6 +358,15 @@ export function spawnReview({ agent, prompt, cwd, spawnFn, env }) {
     kill()
   }, timeoutMs)
   return { promise, kill }
+}
+
+export const spawnAgentProcess = spawnReview
+
+export function resolveAgentCwd(agent, task) {
+  if (agent.kind === 'remote') return agent.cwd
+  if (agent.cwd) return agent.cwd
+  if (task && task.workspace && typeof task.workspace.cwd === 'string' && task.workspace.cwd.trim().length > 0) return task.workspace.cwd
+  return undefined
 }
 
 export function createReviewService(options = {}) {
@@ -310,14 +387,7 @@ export function createReviewService(options = {}) {
   } catch {
   }
 
-  function resolveCwd(agent, task) {
-    if (agent.kind === 'remote') return agent.cwd
-    if (agent.cwd) return agent.cwd
-    if (task && task.workspace && typeof task.workspace.cwd === 'string' && task.workspace.cwd.trim().length > 0) return task.workspace.cwd
-    return undefined
-  }
-
-  async function finishReview(reviewId, outcome) {
+  async function finishReview(reviewId, outcome, parser) {
     let current
     try {
       current = service.getReview(reviewId)
@@ -342,7 +412,7 @@ export function createReviewService(options = {}) {
       status = 'failed'
       error = outcome.code === null ? 'review command was terminated' : 'review command exited with code ' + outcome.code
     }
-    const parsed = status === 'completed' ? parseReviewOutput(outcome.stdout) : { verdict: null, summary: '' }
+    const parsed = status === 'completed' ? (parser ? parser.finish() : parseReviewOutput(outcome.stdout)) : { verdict: null, summary: '' }
     const detail = outcome.stderr && outcome.stderr.trim().length > 0 ? outcome.stderr.trim().slice(0, REVIEW_ERROR_MAX) : null
     try {
       service.updateReview(reviewId, {
@@ -360,15 +430,17 @@ export function createReviewService(options = {}) {
 
   function launch(record, agent, task) {
     const prompt = buildReviewPrompt({ task })
+    const parser = createReviewOutputParser()
     const handle = spawnReview({
       agent,
       prompt,
-      cwd: resolveCwd(agent, task),
+      cwd: resolveAgentCwd(agent, task),
       spawnFn,
       env,
+      onStdout: (chunk) => parser.push(chunk),
     })
     active.set(record.id, { handle, taskId: record.taskId })
-    const work = handle.promise.then((outcome) => finishReview(record.id, outcome)).catch(() => {}).finally(() => {
+    const work = handle.promise.then((outcome) => finishReview(record.id, outcome, parser)).catch(() => {}).finally(() => {
       active.delete(record.id)
       pending.delete(work)
     })
@@ -382,13 +454,19 @@ export function createReviewService(options = {}) {
     const task = service.getTask(taskId).task
     if (task.status !== 'review') fail('task_not_in_review', 'task is ' + task.status + ', not review')
     if (!isPlainObject(task.result)) fail('invalid_state', 'task is in review without a result')
+    let selected = agents
+    if (options && Array.isArray(options.agentIds)) {
+      const wanted = new Set(options.agentIds.filter((id) => typeof id === 'string'))
+      selected = agents.filter((agent) => wanted.has(agent.id))
+      if (selected.length === 0) fail('review_unavailable', 'no review agents are selected')
+    }
     const resultCompletedAt = task.result.completedAt
     const existing = service.getReviews(taskId)
     if (existing.some((review) => review.status === 'running' && review.resultCompletedAt === resultCompletedAt)) {
       fail('review_running', 'an agent review is already running for this task')
     }
     const records = []
-    for (const agent of agents) {
+    for (const agent of selected) {
       const record = service.addReview({
         taskId,
         resultCompletedAt,
@@ -464,6 +542,8 @@ export const __internals = {
   validateReviewAgent,
   buildReviewPrompt,
   parseReviewOutput,
+  createLineBuffer,
+  createReviewOutputParser,
   buildReviewInvocation,
   spawnReview,
   quotePosix,

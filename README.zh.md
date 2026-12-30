@@ -23,7 +23,7 @@ DSH 已经有实际可用的积木：Agent Teams 是一棵 subagent 树内的共
 - **依赖、CAS revision、事件历史、产物**：让看板可信的运行细节。
 - **适配器驱动的一致性套件**：通过全部检查的实现可以声称兼容协议。
 
-参考插件提供本地 DSH worker lane：任务可在新建或已有 Session 中启动，worker 拿到 lease token，看板等待 worker 显式调用 `work_complete` / `work_block` / `work_fail`，最后由人验收证据。
+参考插件提供本地 DSH worker lane：任务可在新建或已有 Session 中启动，worker 拿到 lease token，看板等待 worker 显式调用 `work_complete` / `work_block` / `work_fail`，最后由人验收证据。插件还提供 **Agent 池**：在 Work board 的 **设置** 页签里配置环境（Local 或 SSH）与 Agent，之后可在任务上选择用哪个 agent 执行，并为每个任务选择哪些 agent 做 review。
 
 ## 仓库布局：一个 repo，三个包
 
@@ -84,6 +84,8 @@ dsh plugin --profile desktop add link:/absolute/path/to/dsh-work/packages/dsh-wo
 3. worker 使用 `work_list`、`work_get`、`work_claim`、`work_heartbeat`、`work_complete`、`work_block`、`work_fail`、`work_comment`。
 4. 任务进入 **review**；人在看板里 **Accept** 或 **Reject**。agent 不能验收，也不存在 `work_accept` 工具。
 
+已添加 CLI agent 后，open 任务可以改用 **使用 Agent 运行…**：Host 仍通过协议 lease 领取任务，把 worker prompt 写到 stdin，进程运行期间自动心跳，并把 agent 输出的 `WORK_STATUS`/`WORK_SUMMARY`/`WORK_EVIDENCE`/`WORK_ARTIFACTS` 标记映射为 `completeTask`/`blockTask`/`failTask`。每个任务还可以选择 **评审 Agent**；任务进入 **review** 时只自动运行选中的 agent（未保存选择时默认全部），**发起智能体评审** 也只运行当前选中的子集。
+
 人可以在任务详情中通过 **编辑任务…** 修改非终态任务的标题、描述、优先级、工作区和依赖。对应的 `update-task` 操作仅限人工，并会追加包含变更字段的 `task.updated` 事件。
 
 任何 agent Session 都可以用 `work_claim` 自主认领未分配且依赖已满足的 open 任务。分配给某个 agent/session id 的任务只能由该 id 认领。
@@ -99,26 +101,33 @@ bundle row 的可选配置：
 | `sweepMs` | `5000` | 租约扫描间隔 |
 | `promptTimeoutMs` | `60000` | 投递 prompt 的超时 |
 | `boardName` | `Work Board` | UI 显示名 |
-| `reviewAgents` | `[]` | 任务进入 review 时执行的本地/远程 CLI 评审 agent |
+| `environments` | `[]` | 用于发现和提供 Agent 连接信息的远程 SSH 环境；仅在存储的 `environments` 缺失时作为种子 |
+| `agents`（兼容旧 `reviewAgents`） | `[]` | 可用于任务执行与 review 的本地/远程 CLI agent；仅在存储的 `agents` 缺失时作为种子 |
 
-评审 Agent 可以在 `reviewAgents` 中配置（作为初始种子），也可以直接在 Work board 的 **评审 Agent** 对话框里增删改（持久化到 `board.json`，立即生效）。任务进入 **review** 后会自动通过 stdin 传入评审 prompt，执行配置的本地命令或远程 `ssh` 命令；任务详情也提供 **Run agent review** 按钮。评审仅作建议：独立于协议 Task/Run/Event 存储，不阻断人工 Accept/Reject。配置格式与输出标记见 [插件 README](packages/dsh-work/README.zh.md)。
+环境和 Agent 可以在 `environments`/`agents` 中配置（作为初始种子；旧 `reviewAgents` 仍兼容），也可以直接在 Work board 的 **设置** 页签里增删改（持久化到 `board.json`，立即生效）。**环境管理** 管理内置 Local 与远程 SSH 环境（ID、名称、Host、可选用户/端口）；保存环境会同步绑定到它的 Agent 并自动扫描，仍被 Agent 使用的环境不可删除。**Agent 管理** 通过环境标签/选择器将 CLI Agent 绑定到环境，提供 Claude Code、Codex CLI、Pi、Kimi Code 预置与自定义命令，command/参数/工作目录/超时收在“高级选项”中。**可用 Agent** 按已配置环境分组检测到的 CLI，打开时自动扫描全部环境，支持一键添加与“已添加”状态。任务中的 Agent 选择器及评审/执行历史也显示环境名称。本地 agent 在 Host 上执行命令；远程 agent 使用其环境的 host/user/port 通过 `ssh`（`BatchMode=yes`，密钥认证）执行命令。缺少 `environmentId` 的旧 Agent 会迁移到 Local 或匹配/派生的 SSH 环境。执行 prompt 通过 stdin 传入，agent 用 `WORK_STATUS`/`WORK_SUMMARY`/`WORK_EVIDENCE`/`WORK_ARTIFACTS` 标记回传；评审 prompt 使用 `REVIEW_VERDICT`/`REVIEW_SUMMARY`。任务级执行/评审选择保存在 `taskAgents`（插件元数据，不是协议字段）。评审仍仅作建议：独立于协议 Task/Run/Event 存储，不阻断人工 Accept/Reject。配置格式、标记、生命周期与边界见 [插件 README](packages/dsh-work/README.zh.md)。
 
 HTTP 路由位于 `/dsh-work/api/*`，要求 `x-dsh-work: 1`；POST 要求 `application/json`、同源、请求体 ≤1 MiB。DSH 插件路由不受 DSH 自身认证保护；对外暴露 Host 前先读规范的安全章节。
 
 ## 验证（实际运行记录）
 
-L1（2026-12-30，本 checkout，Node 26.15.1）：`npm run check` 全部 JS 通过；`npm test` **194/194** 通过；`npm run test:conformance -- --reference` **16/16** 通过。套件对插件 `WorkBoardService`（内存与 `FileStore`）同样通过。
+L1（2026-12-30，本 checkout，Node 26.15.1）：`npm run check` 全部 44 个 JS 文件通过；`npm test` **225/225** 通过；`npm run test:conformance -- --reference` **16/16** 通过。套件对插件 `WorkBoardService`（内存与 `FileStore`）同样通过。Agent 扩展测试覆盖完整 stdout 流式标记解析（含 20k 存储上限之后的尾部标记）、本地/远程调用与 cwd、心跳与心跳失败、超时/取消/租约丢失/重启、领取规则、`set-task-agents`、评审选择、本地/远程 Agent 发现（隔离二进制目录与 fake SSH、用户/端口、按环境扫描）、环境归一化/迁移/Agent 同步/删除保护与存储归一化。
 
-L2：Host 测试覆盖路由 guard、action 形状、fake `sessionController` 派发与 prompt 失败恢复；本地 Node HTTP 冒烟覆盖真实请求流。插件已通过 plugin manager 安装进运行中的 DSH 0.4.1-alpha.1 `desktop` profile（`application: applied`）。
+L2：Host 测试覆盖路由 guard、action 形状、fake `sessionController` 派发与 prompt 失败恢复、真实 Node 子进程经 `run-agent` 执行、路由暴露 `agents`/`environments`/`taskAgents`/`executions`，以及 Client bundle 的 Work board 看板/设置页签、环境区块、环境选择器/标签、预置（Claude Code、Codex CLI、Pi、Kimi Code、自定义命令）、发现列表/扫描控件、使用 Agent 运行面板、评审勾选与执行记录 helper/语言键/源码测试；本地 Node HTTP 冒烟覆盖真实请求流。插件已通过 plugin manager 安装进运行中的 DSH 0.4.1-alpha.1 `desktop` profile（`application: applied`）。
 
 L3（2026-12-29，DSH 0.4.1-alpha.1 Desktop）：侧栏 **Work board** 与主面板正常渲染；通过 `work_create` 创建的任务出现；点击 **Run in new session** 创建 Session `session-5b4b1c55-b45f-499c-a29f-d43799652708`，任务进入 `in_progress`；worker 实际调用 `work_heartbeat` 与 `work_complete`（带 summary/evidence）；看板进入 `review` 并显示结果；点击 **Accept** 进入 `done`，`acceptedBy: human/local-owner`。事件日志为 `task.created → task.claimed → run.heartbeat → run.completed → task.accepted`。
 
-**未验证项：** 通过真实 UI 触发租约过期、多个 worker 并发、UI 的已有 Session 流程（Host 测试覆盖，未走真实会话）、多 profile/多主机、非 owner 的 Remote 访问，以及上述路径之外的浏览器输入。原始 `curl` 请求插件路由返回 `401`（DSH Web 认证先于插件 guard）；在已认证的浏览器 UI 中正常。DSH 本身仍是 alpha，UI/Session API 可能变化。
+L3（2026-12-30，DSH 0.4.1-alpha.1 Desktop，Agent 池与面板内设置）：Work board 面板提供 **看板 / 设置** 页签（参考 Writing workbench 的做法），不再注册 DSH 系统 Settings 分区。在设置页签用 **Claude Code** 预置和“高级选项”添加远程 Claude agent（SSH 配置别名 `vultr`、工作目录 `/tmp`、超时 `120`），保存到 `board.json` 的 `agents`，并带确认地删除。回到看板页签点击 **使用 Agent 运行…**，通过 `ssh -o BatchMode=yes` 在远程主机执行，任务进入 `review` 并回传 `WORK_STATUS: complete`/`WORK_SUMMARY`/`WORK_EVIDENCE`，自动触发的远程评审返回 `REVIEW_VERDICT: pass`（`Automatic`，`Completed`）。同一会话中较早还验证了本地 Node 执行与任务级评审选择（两个 agent 只勾选一个时仅自动运行该 agent、手动评审运行子集、显式空选择跳过自动评审并禁用按钮）。测试后已恢复测试前看板数据。
+
+L3（2026-12-30，DSH 0.4.1-alpha.1 Desktop，Agent 发现与本地 Pi）：设置页签列出本机可用 **Claude Code / Codex CLI / Pi / Kimi Code**（含解析路径）；扫描远程主机 `vultr` 列出 **Claude Code / Codex CLI / Pi**（该主机无 Kimi）；一键添加创建 `local-pi`、`local-kimi` 与 `vultr-claude` 并标记为已添加。用 `local-pi` 执行任务成功，自动评审 `Pass`；Pi 通过已存储凭据使用配置的 DeepSeek V4.1 Flash 默认模型（`deepseek-flash`）。另用 `local-kimi` 执行任务成功，自动评审 `Pass`，并人工 `Accept` 到 `done`。测试后已恢复测试前看板数据。
+
+L3（2026-12-30，DSH 0.4.1-alpha.1 Desktop，环境管理）：已有远程 Agent 自动迁移到派生的 SSH 环境；设置页显示环境管理、带环境标签的 Agent 列表以及按环境分组的可用 Agent。新增 **Vultr Test**（SSH Host `vultr`）后自动扫描出 **Claude Code / Codex CLI / Pi**；一键添加保存 `vultr-pi`，其 `environmentId` 为 `vultr-test`。删除仍被使用的环境被拒绝（`environment is in use by agents: vultr-pi`）；临时任务的评审勾选项与使用 Agent 下拉框均显示环境（`Pi (Local) · Local`、`Pi (vultr) · Vultr Test`）。测试后已恢复看板数据。
+
+**未验证项：** 通过真实 UI 触发租约过期、多个 worker 并发、UI 的已有 Session 流程（Host 测试覆盖，未走真实会话）、多 profile/多主机、非 owner 的 Remote 访问、上述路径之外的浏览器输入，以及新环境/Agent 区块在 1100/800/560 宽度与浅色主题下的展示。原始 `curl` 请求插件路由返回 `401`（DSH Web 认证先于插件 guard）；在已认证的浏览器 UI 中正常。DSH 本身仍是 alpha，UI/Session API 可能变化。
 
 ## v0.1 边界（明确的非目标）
 
 - 单 Host 进程、单 JSON 台账、单写者。无跨进程锁、无分布式存储。
-- 无多用户鉴权/RBAC、无远程 worker 池、无多主机看板。
+- 无多用户鉴权/RBAC、无分布式远程 worker 池、无多主机看板；远程 CLI agent 是单 Host 通过 SSH 启动的受信任命令。
 - 无 worktree 创建、无自动派发循环、无自动拆解、无 PR 验收 gate。
 - 参考插件的 HTTP API 面向 owner；agent 操作通过 DSH tools 暴露，不通过 HTTP。它不是加固服务。
 - v0.1 支持创建、更新（标题/描述/优先级/工作区/依赖）、领取、完成与取消任务，但没有任务删除操作。

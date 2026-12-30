@@ -193,6 +193,8 @@ test('parseReviewOutput reads the last verdict and summary markers', () => {
   assert.deepEqual(parseReviewOutput('no markers here'), { verdict: 'unknown', summary: '' })
   assert.deepEqual(parseReviewOutput(null), { verdict: 'unknown', summary: '' })
   assert.deepEqual(parseReviewOutput('review_verdict: PASS\nreview_summary: ok'), { verdict: 'pass', summary: 'ok' })
+  assert.deepEqual(parseReviewOutput('• REVIEW_VERDICT: pass\n  REVIEW_SUMMARY: kimi review\n'), { verdict: 'pass', summary: 'kimi review' })
+  assert.deepEqual(parseReviewOutput('x'.repeat(200000) + '\nREVIEW_VERDICT: pass\nREVIEW_SUMMARY: after long line\n'), { verdict: 'pass', summary: 'after long line' })
 })
 
 test('buildReviewPrompt includes task data and marks it untrusted', () => {
@@ -397,17 +399,21 @@ test('running reviews are marked interrupted on host restart and persisted', asy
   assert.equal(interrupted[0].endedAt, 3000000)
 })
 
-test('state, task and action routes always expose reviewers and reviews', async (t) => {
+test('state, task and action routes always expose agents, reviews and executions', async (t) => {
   const plainFake = createFakeCtx()
   const plain = createHost(plainFake.ctx, { dataDir: tempDir(t), sweepMs: 0, promptTimeoutMs: 0 })
   const plainTask = createReviewingTask(plain.service).task
   const plainStateRoute = plainFake.routes.find((route) => route.path === '/dsh-work/api/state')
   const plainState = (await callRoute(plainStateRoute)).json().state
-  assert.deepEqual(plainState.reviewAgents, [])
+  assert.deepEqual(plainState.agents, [])
+  assert.deepEqual(plainState.taskAgents, {})
   assert.deepEqual(plainState.reviews, {})
+  assert.deepEqual(plainState.executions, {})
   const plainTaskRoute = plainFake.routes.find((route) => route.path === '/dsh-work/api/task')
   const plainTaskPayload = (await callRoute(plainTaskRoute, { url: '/dsh-work/api/task?taskId=' + plainTask.id })).json()
   assert.deepEqual(plainTaskPayload.reviews, [])
+  assert.deepEqual(plainTaskPayload.executions, [])
+  assert.equal(plainTaskPayload.taskAgents, null)
 
   const fake = createFakeCtx()
   const host = createHost(fake.ctx, {
@@ -421,7 +427,7 @@ test('state, task and action routes always expose reviewers and reviews', async 
   await host.review.whenIdle()
   const stateRoute = fake.routes.find((route) => route.path === '/dsh-work/api/state')
   const state = (await callRoute(stateRoute)).json().state
-  assert.deepEqual(state.reviewAgents, [{ id: 'node-local', name: 'Node Local', kind: 'local', command: process.execPath, args: ['-e', passScript()], timeoutSeconds: 10 }])
+  assert.deepEqual(state.agents, [{ id: 'node-local', name: 'Node Local', kind: 'local', environmentId: 'local', command: process.execPath, args: ['-e', passScript()], timeoutSeconds: 10 }])
   assert.equal(state.reviews[task.id].length, 1)
   assert.equal(state.reviews[task.id][0].verdict, 'pass')
   const taskRoute = fake.routes.find((route) => route.path === '/dsh-work/api/task')
@@ -442,13 +448,13 @@ test('invalid review config warns and leaves the board working without reviews',
     promptTimeoutMs: 0,
     reviewAgents: [{ id: 'broken', kind: 'remote', command: 'x' }],
   })
-  assert.equal(host.reviewAgents.length, 0)
-  assert.ok(fake.warnings.some((message) => message.includes('review config')))
+  assert.equal(host.agents.length, 0)
+  assert.ok(fake.warnings.some((message) => message.includes('agent config')))
   const { task } = createReviewingTask(host.service)
   assert.equal(host.service.getReviews(task.id).length, 0)
 })
 
-test('save-reviewer and delete-reviewer manage board reviewers with validation and persistence', async (t) => {
+test('save-agent and delete-agent manage board agents with validation and persistence', async (t) => {
   const dir = tempDir(t)
   const fake = createFakeCtx()
   const host = createHost(fake.ctx, {
@@ -458,65 +464,69 @@ test('save-reviewer and delete-reviewer manage board reviewers with validation a
     reviewAgents: [nodeAgent({ id: 'config-agent', name: 'Config Agent' })],
   })
   t.after(() => host.review.dispose())
-  assert.equal(host.reviewAgents.length, 1)
-  assert.equal(host.reviewAgents[0].id, 'config-agent')
+  assert.equal(host.agents.length, 1)
+  assert.equal(host.agents[0].id, 'config-agent')
 
   const added = await performAction(host, {
-    action: 'save-reviewer',
-    reviewer: { id: 'ui-agent', name: 'UI Agent', kind: 'local', command: process.execPath, args: ['-e', passScript()], timeoutSeconds: 10 },
+    action: 'save-agent',
+    agent: { id: 'ui-agent', name: 'UI Agent', kind: 'local', command: process.execPath, args: ['-e', passScript()], timeoutSeconds: 10 },
   })
-  assert.equal(added.reviewers.length, 2)
-  assert.deepEqual(added.reviewers.map((entry) => entry.id), ['config-agent', 'ui-agent'])
+  assert.equal(added.agents.length, 2)
+  assert.deepEqual(added.agents.map((entry) => entry.id), ['config-agent', 'ui-agent'])
   const boardAfterAdd = JSON.parse((await import('node:fs')).readFileSync(join(dir, 'board.json'), 'utf8'))
-  assert.equal(boardAfterAdd.reviewers.length, 2)
+  assert.equal(boardAfterAdd.agents.length, 2)
 
   await assert.rejects(
-    async () => performAction(host, { action: 'save-reviewer', reviewer: { id: 'ui-agent', kind: 'local', command: 'x' } }),
+    async () => performAction(host, { action: 'save-agent', agent: { id: 'ui-agent', kind: 'local', command: 'x' } }),
     (error) => error instanceof WorkBoardError && error.code === 'invalid_input' && error.message.includes('already exists'),
   )
   await assert.rejects(
-    async () => performAction(host, { action: 'save-reviewer', reviewer: { id: 'bad', kind: 'remote', command: 'x' } }),
+    async () => performAction(host, { action: 'save-agent', agent: { id: 'bad', kind: 'remote', command: 'x' } }),
     (error) => error instanceof WorkBoardError && error.code === 'invalid_input',
   )
 
   const updated = await performAction(host, {
-    action: 'save-reviewer',
+    action: 'save-agent',
     originalId: 'ui-agent',
-    reviewer: { id: 'ui-agent', name: 'UI Agent 2', kind: 'remote', host: 'box', command: 'dsh', args: ['review'], timeoutSeconds: 30 },
+    agent: { id: 'ui-agent', name: 'UI Agent 2', kind: 'remote', host: 'box', command: 'dsh', args: ['review'], timeoutSeconds: 30 },
   })
-  assert.equal(updated.reviewers.length, 2)
-  const uiAgent = updated.reviewers.find((entry) => entry.id === 'ui-agent')
+  assert.equal(updated.agents.length, 2)
+  const uiAgent = updated.agents.find((entry) => entry.id === 'ui-agent')
   assert.equal(uiAgent.name, 'UI Agent 2')
   assert.equal(uiAgent.kind, 'remote')
   assert.equal(uiAgent.host, 'box')
-  assert.equal(host.service.getReviewers().length, 2)
+  assert.equal(host.service.getAgents().length, 2)
 
   await assert.rejects(
     async () => performAction(host, {
-      action: 'save-reviewer',
+      action: 'save-agent',
       originalId: 'ui-agent',
-      reviewer: { id: 'renamed', kind: 'local', command: 'x' },
+      agent: { id: 'renamed', kind: 'local', command: 'x' },
     }),
     (error) => error instanceof WorkBoardError && error.code === 'invalid_input' && error.message.includes('cannot be changed'),
   )
   await assert.rejects(
-    async () => performAction(host, { action: 'save-reviewer', originalId: 'missing', reviewer: { id: 'missing', kind: 'local', command: 'x' } }),
+    async () => performAction(host, { action: 'save-agent', originalId: 'missing', agent: { id: 'missing', kind: 'local', command: 'x' } }),
     (error) => error instanceof WorkBoardError && error.code === 'invalid_input' && error.message.includes('not found'),
   )
   await assert.rejects(
-    async () => performAction(host, { action: 'delete-reviewer', reviewerId: 'missing' }),
+    async () => performAction(host, { action: 'delete-agent', agentId: 'missing' }),
     (error) => error instanceof WorkBoardError && error.code === 'invalid_input' && error.message.includes('not found'),
   )
   await assert.rejects(
-    async () => performAction(host, { action: 'delete-reviewer', reviewerId: '' }),
+    async () => performAction(host, { action: 'delete-agent', agentId: '' }),
     (error) => error instanceof WorkBoardError && error.code === 'invalid_input',
   )
 
-  const afterDelete = await performAction(host, { action: 'delete-reviewer', reviewerId: 'config-agent' })
-  assert.deepEqual(afterDelete.reviewers.map((entry) => entry.id), ['ui-agent'])
-  const afterDeleteAll = await performAction(host, { action: 'delete-reviewer', reviewerId: 'ui-agent' })
-  assert.deepEqual(afterDeleteAll.reviewers, [])
-  assert.deepEqual(host.service.getReviewers(), [])
+  const afterDelete = await performAction(host, { action: 'delete-agent', agentId: 'config-agent' })
+  assert.deepEqual(afterDelete.agents.map((entry) => entry.id), ['ui-agent'])
+  const afterDeleteAll = await performAction(host, { action: 'delete-agent', agentId: 'ui-agent' })
+  assert.deepEqual(afterDeleteAll.agents, [])
+  assert.deepEqual(host.service.getAgents(), [])
+  const aliased = await performAction(host, { action: 'save-reviewer', reviewer: nodeAgent({ id: 'legacy-alias' }) })
+  assert.deepEqual(aliased.agents.map((entry) => entry.id), ['legacy-alias'])
+  const aliasedDelete = await performAction(host, { action: 'delete-reviewer', reviewerId: 'legacy-alias' })
+  assert.deepEqual(aliasedDelete.agents, [])
 
   const { task } = createReviewingTask(host.service)
   await assert.rejects(
@@ -530,17 +540,17 @@ test('save-reviewer and delete-reviewer manage board reviewers with validation a
     reviewAgents: [nodeAgent({ id: 'config-agent' })],
   })
   t.after(() => reloaded.review.dispose())
-  assert.deepEqual(reloaded.review.listAgents(), [], 'board reviewers (even empty) take precedence over config')
+  assert.deepEqual(reloaded.review.listAgents(), [], 'board agents (even empty) take precedence over config')
 })
 
-test('reviewers added from the board drive automatic review and survive reloads', async (t) => {
+test('agents added from the board drive automatic review and survive reloads', async (t) => {
   const dir = tempDir(t)
   const fake = createFakeCtx()
   const host = createHost(fake.ctx, { dataDir: dir, sweepMs: 0, promptTimeoutMs: 0 })
   t.after(() => host.review.dispose())
   await performAction(host, {
-    action: 'save-reviewer',
-    reviewer: { id: 'node-local', name: 'Node Local', kind: 'local', command: process.execPath, args: ['-e', passScript()], timeoutSeconds: 10 },
+    action: 'save-agent',
+    agent: { id: 'node-local', name: 'Node Local', kind: 'local', command: process.execPath, args: ['-e', passScript()], timeoutSeconds: 10 },
   })
   const { task } = createReviewingTask(host.service)
   await host.review.whenIdle()
@@ -555,7 +565,7 @@ test('reviewers added from the board drive automatic review and survive reloads'
   assert.equal(reloaded.review.listAgents()[0].id, 'node-local')
 })
 
-test('deleting a reviewer lets its in-flight review finish and keeps history', async (t) => {
+test('deleting an agent lets its in-flight review finish and keeps history', async (t) => {
   const fake = createFakeCtx()
   const host = createHost(fake.ctx, {
     dataDir: tempDir(t),
@@ -573,8 +583,8 @@ test('deleting a reviewer lets its in-flight review finish and keeps history', a
   t.after(() => host.review.dispose())
   const { task } = createReviewingTask(host.service)
   await waitFor(() => host.service.getReviews(task.id).some((review) => review.status === 'running'))
-  const deleted = await performAction(host, { action: 'delete-reviewer', reviewerId: 'slow-pass' })
-  assert.deepEqual(deleted.reviewers, [])
+  const deleted = await performAction(host, { action: 'delete-agent', agentId: 'slow-pass' })
+  assert.deepEqual(deleted.agents, [])
   await host.review.whenIdle()
   const reviews = host.service.getReviews(task.id)
   assert.equal(reviews.length, 1)
@@ -583,15 +593,40 @@ test('deleting a reviewer lets its in-flight review finish and keeps history', a
   assert.equal(reviews[0].summary, 'slow ok')
 })
 
-test('store preserves board reviewers including an explicit empty list', async (t) => {
+test('review markers are parsed from full stdout beyond the stored output bound', async (t) => {
+  const board = createBoard(t)
+  const { task } = createReviewingTask(board.service)
+  const review = createReviewService({
+    service: board.service,
+    agents: [{ id: 'long', name: 'Long', kind: 'local', command: 'x', args: [], timeoutSeconds: 5 }],
+    now: () => 5000000,
+    spawnFn: () => fakeChild((child) => {
+      child.stdout.emit('data', Buffer.from('log line\n'.repeat(4000) + 'REVIEW_VERDICT: pass\nREVIEW_SUMMARY: tail summary\n'))
+      child.emit('close', 0, null)
+    }),
+  })
+  t.after(() => review.dispose())
+  review.startReview(task.id, { trigger: 'manual' })
+  await review.whenIdle()
+  const reviews = board.service.getReviews(task.id)
+  assert.equal(reviews.length, 1)
+  assert.equal(reviews[0].status, 'completed')
+  assert.equal(reviews[0].verdict, 'pass')
+  assert.equal(reviews[0].summary, 'tail summary')
+  assert.equal(reviews[0].output.length, 20000)
+})
+
+test('store preserves board agents including an explicit empty list and migrates legacy reviewers', async (t) => {
   const dir = tempDir(t)
   const board = createBoard(t, { dir })
-  board.service.setReviewers([])
+  board.service.setAgents([])
   const saved = JSON.parse((await import('node:fs')).readFileSync(join(dir, 'board.json'), 'utf8'))
-  assert.deepEqual(saved.reviewers, [])
+  assert.deepEqual(saved.agents, [])
   const reloaded = createBoard(t, { dir })
-  assert.deepEqual(reloaded.service.getReviewers(), [])
+  assert.deepEqual(reloaded.service.getAgents(), [])
   const withBad = normalizeState({ reviewers: [{ id: 'ok', kind: 'local', command: 'x' }, { id: '', kind: 'local', command: 'x' }] })
-  assert.equal(withBad.reviewers.length, 1)
-  assert.equal(withBad.reviewers[0].id, 'ok')
+  assert.equal(withBad.agents.length, 1)
+  assert.equal(withBad.agents[0].id, 'ok')
+  const canonical = normalizeState({ agents: [{ id: 'new', kind: 'local', command: 'x' }], reviewers: [{ id: 'old', kind: 'local', command: 'x' }] })
+  assert.deepEqual(canonical.agents.map((entry) => entry.id), ['new'])
 })

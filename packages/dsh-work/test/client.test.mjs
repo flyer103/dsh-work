@@ -115,6 +115,7 @@ test('apply registers main panel, sidebar entry, and both locales', () => {
   assert.equal(typeof sidebar.config.label, 'function')
   assert.equal(sidebar.config.label(), 'Work board')
   assert.equal(typeof sidebar.component, 'function')
+  assert.equal(registrations.some(function (entry) { return entry.config.name === 'settings.section' }), false, 'agent settings belong inside the plugin panel, not DSH Settings')
   assert.equal(mod.__internals.PANEL_ID, 'dsh-work')
   assert.equal(effects.length, 5)
   for (const effect of effects) {
@@ -409,14 +410,16 @@ test('escape, focus, and modal disclosure helpers are pure and tolerant', () => 
 test('client source and CSS encode the HIG interaction contract', () => {
   const { mod } = loadClient()
   const api = mod.__internals
-  const names = ['API_STATE', 'API_TASK', 'API_ACTION', 'GUARD_HEADERS', 'POLL_MS', 'STATUSES', 'PRIORITIES', 'RUN_STATUSES', 'ACTIONS_BY_STATUS', 'EN', 'ZH', 'CSS', 'readJsonResponse', 'requestJson', 'loadState', 'loadTask', 'buildCreateTaskPayload', 'createTask', 'buildAssignPayload', 'assignTask', 'buildUpdatePayload', 'updateTask', 'buildStartPayload', 'startTask', 'buildRejectPayload', 'rejectTask', 'acceptTask', 'unblockTask', 'cancelTask', 'actionsForStatus', 'capabilities', 'computeStats', 'formatActor', 'formatAssignee', 'formatWorkspace', 'formatArtifact', 'summarizeEventData', 'workspaceOptionValue', 'toTaskWorkspace', 'compareTasks', 'copyText', 'WorkBoardPage', 'TaskDetail', 'TaskBoard', 'TaskCard', 'CreateTaskForm', 'WorkBoardIcon', 'FILTERS', 'FILTER_STATUSES', 'statusesForFilter', 'statusInFilter', 'tasksForFilter', 'filterCounts', 'filterAfterAction', 'normalizeAssigneeKind', 'assignedSessionId', 'primaryActionForStatus', 'actionGroupsForTask', 'escapeAction', 'focusElement', 'restoreFocus', 'NewTaskSheet']
+  const names = ['API_STATE', 'API_TASK', 'API_ACTION', 'GUARD_HEADERS', 'POLL_MS', 'STATUSES', 'PRIORITIES', 'RUN_STATUSES', 'ACTIONS_BY_STATUS', 'EN', 'ZH', 'CSS', 'readJsonResponse', 'requestJson', 'loadState', 'loadTask', 'buildCreateTaskPayload', 'createTask', 'buildAssignPayload', 'assignTask', 'buildUpdatePayload', 'updateTask', 'buildStartPayload', 'startTask', 'buildRunAgentPayload', 'runAgent', 'buildSetTaskAgentsPayload', 'setTaskAgents', 'buildRejectPayload', 'rejectTask', 'acceptTask', 'unblockTask', 'cancelTask', 'actionsForStatus', 'capabilities', 'computeStats', 'formatActor', 'formatAssignee', 'formatWorkspace', 'formatArtifact', 'summarizeEventData', 'workspaceOptionValue', 'toTaskWorkspace', 'compareTasks', 'copyText', 'WorkBoardPage', 'TaskDetail', 'TaskBoard', 'TaskCard', 'CreateTaskForm', 'WorkBoardIcon', 'FILTERS', 'FILTER_STATUSES', 'statusesForFilter', 'statusInFilter', 'tasksForFilter', 'filterCounts', 'filterAfterAction', 'normalizeAssigneeKind', 'assignedSessionId', 'discoverAgents', 'saveEnvironment', 'deleteEnvironment', 'environmentList', 'environmentById', 'environmentSummary', 'agentEnvironmentId', 'agentEnvironment', 'agentEnvironmentName', 'agentSelectionLabel', 'buildEnvironmentDiscovery', 'executionActorForAgent', 'agentCanClaimTask', 'eligibleAgentsForTask', 'taskAgentSelection', 'selectedReviewAgentIds', 'defaultExecutionAgentId', 'reviewSelectionPatch', 'reviewAgentIdsForRun', 'agentInvocationForPreset', 'agentPresetFor', 'agentSummary', 'primaryActionForStatus', 'actionGroupsForTask', 'escapeAction', 'focusElement', 'restoreFocus', 'NewTaskSheet', 'AgentsSettingsPage']
   for (const name of names) {
     assert.ok(Object.prototype.hasOwnProperty.call(api, name), 'missing export ' + name)
   }
   assert.equal(typeof api.NewTaskSheet, 'function')
   assert.equal(typeof api.TaskCard, 'function')
   assert.ok(!/role:\s*['"]checkbox['"]/.test(source), 'cards and controls must not use checkbox roles')
-  assert.ok(!/type:\s*['"]checkbox['"]/.test(source), 'cards and controls must not use checkbox inputs')
+  const taskCardSource = source.slice(source.indexOf('function TaskCard'), source.indexOf('function TaskBoard'))
+  assert.ok(!/type:\s*['"]checkbox['"]/.test(taskCardSource), 'task cards must not use checkbox inputs')
+  assert.ok(/aria-pressed/.test(taskCardSource), 'task cards must be pressed-state buttons')
   assert.ok(source.includes("'aria-pressed'"), 'selection/filter controls need aria-pressed')
   assert.ok(source.includes("role: 'group'"), 'filter group needs a group role')
   assert.ok(source.includes("role: 'dialog'"), 'new task sheet needs dialog semantics')
@@ -561,7 +564,7 @@ test('updateTask posts the update payload to the action route', async () => {
 test('agent review helpers, locale keys and review surface are present', async () => {
   const { mod } = loadClient()
   const api = mod.__internals
-  for (const key of ['review.title', 'review.empty', 'review.hint', 'review.run', 'review.started', 'review.output', 'review.kind.local', 'review.kind.remote', 'review.status.running', 'review.status.completed', 'review.status.failed', 'review.status.timeout', 'review.status.cancelled', 'review.verdict.pass', 'review.verdict.fail', 'review.verdict.unknown', 'review.trigger.auto', 'review.trigger.manual', 'action.reviewStarted']) {
+  for (const key of ['review.title', 'review.empty', 'review.hint', 'review.run', 'review.started', 'review.output', 'review.kind.local', 'review.kind.remote', 'review.status.running', 'review.status.completed', 'review.status.failed', 'review.status.timeout', 'review.status.cancelled', 'review.verdict.pass', 'review.verdict.fail', 'review.verdict.unknown', 'review.trigger.auto', 'review.trigger.manual', 'review.selectionLabel', 'review.selectionHint', 'review.selectionEmpty', 'review.selectionSaved', 'execution.title', 'execution.output', 'execution.status.running', 'execution.status.completed', 'execution.status.blocked', 'execution.status.failed', 'execution.status.timeout', 'execution.status.cancelled', 'action.reviewStarted']) {
     assert.ok(Object.prototype.hasOwnProperty.call(api.EN, key), 'missing EN key ' + key)
     assert.ok(Object.prototype.hasOwnProperty.call(api.ZH, key), 'missing ZH key ' + key)
   }
@@ -595,31 +598,74 @@ test('agent review helpers, locale keys and review surface are present', async (
     assert.equal(calls[1].init.headers['x-dsh-work'], '1')
     assert.equal(calls[1].init.headers['content-type'], 'application/json')
     assert.deepEqual(JSON.parse(calls[1].init.body), { action: 'run-review', taskId: 'task_1' })
+    await api.runReview('task_1', ['codex'])
+    assert.deepEqual(JSON.parse(calls[2].init.body), { action: 'run-review', taskId: 'task_1', agentIds: ['codex'] })
   } finally {
     if (previousFetch === undefined) delete globalThis.fetch
     else globalThis.fetch = previousFetch
   }
 })
 
-test('reviewer management helpers, locale keys and sheet are present', async () => {
+test('agent management helpers, locale keys and settings page are present', async () => {
   const { mod } = loadClient()
   const api = mod.__internals
-  for (const key of ['reviewers.open', 'reviewers.title', 'reviewers.hint', 'reviewers.empty', 'reviewers.add', 'reviewers.edit', 'reviewers.delete', 'reviewers.confirmDelete', 'reviewers.keep', 'reviewers.idLabel', 'reviewers.idHint', 'reviewers.nameLabel', 'reviewers.kindLabel', 'reviewers.commandLabel', 'reviewers.commandHint', 'reviewers.argsLabel', 'reviewers.cwdLabel', 'reviewers.hostLabel', 'reviewers.userLabel', 'reviewers.portLabel', 'reviewers.timeoutLabel', 'reviewers.save', 'reviewers.saving', 'reviewers.cancel', 'reviewers.idRequired', 'reviewers.commandRequired', 'reviewers.saved', 'reviewers.deleted', 'reviewers.close']) {
+  for (const key of ['environments.title', 'environments.hint', 'environments.loading', 'environments.add', 'environments.edit', 'environments.delete', 'environments.confirmDelete', 'environments.keep', 'environments.builtin', 'environments.idLabel', 'environments.idHint', 'environments.nameLabel', 'environments.hostLabel', 'environments.hostHint', 'environments.hostRequired', 'environments.userLabel', 'environments.portLabel', 'environments.portInvalid', 'environments.localMachine', 'environments.scan', 'environments.scanning', 'environments.scanAll', 'environments.agentCount', 'environments.saved', 'environments.deleted', 'environments.idRequired', 'environments.inUse', 'environments.save', 'environments.saving', 'agents.title', 'agents.hint', 'agents.loading', 'agents.empty', 'agents.add', 'agents.edit', 'agents.delete', 'agents.confirmDelete', 'agents.keep', 'agents.idLabel', 'agents.idHint', 'agents.nameLabel', 'agents.environmentLabel', 'agents.environmentHint', 'agents.environmentRequired', 'agents.presetLabel', 'agents.preset.claude', 'agents.preset.codex', 'agents.preset.pi', 'agents.preset.kimi', 'agents.preset.custom', 'agents.presetHint', 'agents.availableTitle', 'agents.availableHint', 'agents.availableNone', 'agents.scan', 'agents.scanning', 'agents.addDiscovered', 'agents.added', 'agents.commandLabel', 'agents.commandHint', 'agents.argsLabel', 'agents.cwdLabel', 'agents.cwdHint', 'agents.timeoutLabel', 'agents.timeoutHint', 'agents.advancedOpen', 'agents.advancedHint', 'agents.save', 'agents.saving', 'agents.cancel', 'agents.idRequired', 'agents.commandRequired', 'agents.saved', 'agents.deleted', 'action.runAgentOpen', 'action.runAgentLabel', 'action.runAgentHint', 'action.runAgent', 'action.runAgentStarted', 'action.needAgent']) {
     assert.ok(Object.prototype.hasOwnProperty.call(api.EN, key), 'missing EN key ' + key)
     assert.ok(Object.prototype.hasOwnProperty.call(api.ZH, key), 'missing ZH key ' + key)
   }
-  assert.notEqual(api.EN['reviewers.title'], api.ZH['reviewers.title'])
-  assert.equal(typeof api.ReviewersSheet, 'function')
-  assert.equal(typeof api.buildSaveReviewerPayload, 'function')
-  assert.ok(source.includes('dw-reviewer-list'))
-  assert.ok(api.CSS.includes('.dw-reviewer'))
-  assert.deepEqual(api.buildSaveReviewerPayload({ id: 'codex', kind: 'local', command: 'codex' }), {
-    action: 'save-reviewer',
-    reviewer: { id: 'codex', kind: 'local', command: 'codex' },
+  assert.notEqual(api.EN['agents.title'], api.ZH['agents.title'])
+  assert.equal(typeof api.AgentsSettingsPage, 'function')
+  assert.equal(typeof api.buildSaveAgentPayload, 'function')
+  assert.ok(source.includes('dw-agent-list'))
+  assert.ok(api.CSS.includes('.dw-agent'))
+  assert.ok(source.includes('dw-settings-page'))
+  assert.ok(api.CSS.includes('.dw-settings-page'))
+  assert.ok(api.CSS.includes('.dw-error-note'))
+  assert.ok(!api.CSS.includes('--dsw-alias-state-error-secondary'))
+  assert.deepEqual(api.agentInvocationForPreset('claude'), { command: 'claude', args: ['-p'] })
+  assert.deepEqual(api.agentInvocationForPreset('codex'), { command: 'codex', args: ['exec', '--skip-git-repo-check', '-'] })
+  assert.deepEqual(api.agentInvocationForPreset('custom'), { command: '', args: [] })
+  assert.equal(api.agentPresetFor({ command: 'claude', args: ['-p'] }), 'claude')
+  assert.equal(api.agentPresetFor({ command: 'codex', args: ['exec', '--skip-git-repo-check', '-'] }), 'codex')
+  assert.equal(api.agentPresetFor({ command: '/opt/homebrew/bin/node', args: ['-e', 'x'] }), 'custom')
+  assert.deepEqual(api.agentInvocationForPreset('pi'), { command: 'pi', args: ['-p', '--no-session'] })
+  assert.equal(api.agentInvocationForPreset('kimi').command, '/bin/sh')
+  assert.ok(api.agentInvocationForPreset('kimi').args[1].includes('kimi'))
+  assert.equal(api.agentPresetFor({ command: '/opt/homebrew/bin/pi', args: ['-p', '--no-session'] }), 'pi')
+  assert.equal(api.agentPresetFor({ command: '/bin/sh', args: ['-c', "exec '/Users/me/.local/bin/kimi' -p \"$(cat)\" --output-format text"] }), 'kimi')
+  assert.equal(api.agentSummary({ id: 'c', name: 'Claude', kind: 'remote', host: 'vultr', cwd: '/tmp', command: 'claude', args: ['-p'] }), 'ssh vultr · cwd /tmp · claude -p')
+  const tFn = function (key) { return api.EN[key] || key }
+  const envs = [{ id: 'local', name: 'Local', kind: 'local' }, { id: 'vultr', name: 'Vultr', kind: 'remote', host: 'vultr', user: 'dev', port: 2222 }]
+  assert.equal(api.environmentList([])[0].id, 'local')
+  assert.equal(api.environmentById(envs, 'vultr').name, 'Vultr')
+  assert.equal(api.environmentSummary(envs[0], tFn), 'This machine')
+  assert.equal(api.environmentSummary(envs[1], tFn), 'ssh dev@vultr:2222')
+  assert.equal(api.agentEnvironmentId({ id: 'x', kind: 'remote', host: 'vultr', user: 'dev', port: 2222 }, envs), 'vultr')
+  assert.equal(api.agentEnvironmentName({ id: 'x', kind: 'remote', environmentId: 'vultr' }, envs, tFn), 'Vultr')
+  assert.equal(api.agentSelectionLabel({ id: 'x', name: 'Pi', kind: 'remote', environmentId: 'vultr' }, envs, tFn), 'Pi · Vultr')
+  const grouped = api.buildEnvironmentDiscovery(envs, [
+    { environmentId: 'vultr', kind: 'remote', host: 'vultr', agents: [{ preset: 'pi' }], error: null },
+    { environmentId: 'local', kind: 'local', agents: [{ preset: 'claude' }], error: null },
+  ])
+  assert.deepEqual(grouped.environmentScans.map(function (scan) { return scan.environmentId }), ['local', 'vultr'])
+  assert.equal(grouped.local.length, 1)
+  assert.equal(grouped.remote.length, 1)
+  assert.ok(source.includes('dw-settings-discovery'))
+  assert.ok(api.CSS.includes('.dw-agent-env'))
+  assert.ok(api.CSS.includes('.dw-review-env'))
+  assert.ok(api.CSS.includes('.dw-settings-section'))
+  assert.ok(source.includes('environments.title'))
+  assert.ok(!source.includes('dsh-work-remote-host'))
+  assert.ok(source.includes('agents.availableTitle'))
+  assert.ok(source.includes('dw-selection-list'))
+  assert.ok(api.CSS.includes('.dw-selection'))
+  assert.deepEqual(api.buildSaveAgentPayload({ id: 'codex', kind: 'local', command: 'codex' }), {
+    action: 'save-agent',
+    agent: { id: 'codex', kind: 'local', command: 'codex' },
   })
-  assert.deepEqual(api.buildSaveReviewerPayload({ id: 'codex', kind: 'local', command: 'codex' }, 'codex'), {
-    action: 'save-reviewer',
-    reviewer: { id: 'codex', kind: 'local', command: 'codex' },
+  assert.deepEqual(api.buildSaveAgentPayload({ id: 'codex', kind: 'local', command: 'codex' }, 'codex'), {
+    action: 'save-agent',
+    agent: { id: 'codex', kind: 'local', command: 'codex' },
     originalId: 'codex',
   })
 
@@ -627,17 +673,93 @@ test('reviewer management helpers, locale keys and sheet are present', async () 
   const calls = []
   globalThis.fetch = async function (url, init) {
     calls.push({ url, init })
-    return jsonResponse({ ok: true, reviewers: [] })
+    return jsonResponse({ ok: true, agents: [] })
   }
   try {
-    await api.saveReviewer({ id: 'codex', kind: 'local', command: 'codex' }, 'old-id')
+    await api.saveAgent({ id: 'codex', kind: 'local', command: 'codex' }, 'old-id')
     assert.equal(calls[0].url, '/dsh-work/api/action')
     assert.equal(calls[0].init.method, 'POST')
     assert.equal(calls[0].init.headers['x-dsh-work'], '1')
     assert.equal(calls[0].init.headers['content-type'], 'application/json')
-    assert.deepEqual(JSON.parse(calls[0].init.body), { action: 'save-reviewer', reviewer: { id: 'codex', kind: 'local', command: 'codex' }, originalId: 'old-id' })
-    await api.deleteReviewer('codex')
-    assert.deepEqual(JSON.parse(calls[1].init.body), { action: 'delete-reviewer', reviewerId: 'codex' })
+    assert.deepEqual(JSON.parse(calls[0].init.body), { action: 'save-agent', agent: { id: 'codex', kind: 'local', command: 'codex' }, originalId: 'old-id' })
+    await api.deleteAgent('codex')
+    assert.deepEqual(JSON.parse(calls[1].init.body), { action: 'delete-agent', agentId: 'codex' })
+    await api.saveEnvironment({ id: 'vultr', name: 'Vultr', kind: 'remote', host: 'vultr' }, 'vultr')
+    assert.deepEqual(JSON.parse(calls[2].init.body), { action: 'save-environment', environment: { id: 'vultr', name: 'Vultr', kind: 'remote', host: 'vultr' }, originalId: 'vultr' })
+    await api.deleteEnvironment('vultr')
+    assert.deepEqual(JSON.parse(calls[3].init.body), { action: 'delete-environment', environmentId: 'vultr' })
+    await api.discoverAgents(['vultr', ' vultr ', 'local'])
+    assert.deepEqual(JSON.parse(calls[4].init.body), { action: 'discover-agents', environmentIds: ['vultr', 'local'] })
+    await api.discoverAgents([])
+    assert.deepEqual(JSON.parse(calls[5].init.body), { action: 'discover-agents' })
+  } finally {
+    if (previousFetch === undefined) delete globalThis.fetch
+    else globalThis.fetch = previousFetch
+  }
+})
+
+
+test('agent run, selection and eligibility helpers follow the protocol claim rule', () => {
+  const { mod } = loadClient()
+  const api = mod.__internals
+  const agents = [
+    { id: 'codex', name: 'Codex Local', kind: 'local', command: 'codex' },
+    { id: 'remote', name: 'Remote Box', kind: 'remote', host: 'box', command: 'dsh' },
+  ]
+  assert.deepEqual(api.executionActorForAgent(agents[0]), { id: 'agent:codex', name: 'Codex Local' })
+  assert.equal(api.agentCanClaimTask(agents[0], { assignee: { kind: 'unassigned' } }), true)
+  assert.equal(api.agentCanClaimTask(agents[0], { assignee: { kind: 'human', id: 'h1' } }), false)
+  assert.equal(api.agentCanClaimTask(agents[0], { assignee: { kind: 'agent', id: 'agent:codex' } }), true)
+  assert.equal(api.agentCanClaimTask(agents[0], { assignee: { kind: 'session', id: 'agent:codex' } }), true)
+  assert.equal(api.agentCanClaimTask(agents[0], { assignee: { kind: 'agent', id: 'agent:other' } }), false)
+  assert.equal(api.agentCanClaimTask(agents[0], { assignee: { kind: 'agent', name: 'Codex Local' } }), true)
+  assert.deepEqual(api.eligibleAgentsForTask(agents, { assignee: { kind: 'unassigned' } }).map((a) => a.id), ['codex', 'remote'])
+  assert.deepEqual(api.eligibleAgentsForTask(agents, { assignee: { kind: 'agent', id: 'agent:remote' } }).map((a) => a.id), ['remote'])
+  assert.deepEqual(api.eligibleAgentsForTask(agents, { assignee: { kind: 'human' } }), [])
+  assert.deepEqual(api.taskAgentSelection({ t1: { executeAgentId: 'codex' } }, 't1'), { executeAgentId: 'codex' })
+  assert.deepEqual(api.taskAgentSelection(null, 't1'), {})
+  assert.deepEqual(api.selectedReviewAgentIds(agents, {}), ['codex', 'remote'])
+  assert.deepEqual(api.selectedReviewAgentIds(agents, { reviewAgentIds: [] }), [])
+  assert.deepEqual(api.selectedReviewAgentIds(agents, { reviewAgentIds: ['remote', 'gone'] }), ['remote'])
+  assert.deepEqual(api.reviewSelectionPatch(agents, ['codex', 'remote']), { reviewAgentIds: null })
+  assert.deepEqual(api.reviewSelectionPatch(agents, ['codex']), { reviewAgentIds: ['codex'] })
+  assert.equal(api.reviewAgentIdsForRun({}, ['codex', 'remote']), undefined)
+  assert.deepEqual(api.reviewAgentIdsForRun({ reviewAgentIds: ['codex'] }, ['codex']), ['codex'])
+  assert.equal(api.defaultExecutionAgentId(agents, { executeAgentId: 'remote' }), 'remote')
+  assert.equal(api.defaultExecutionAgentId(agents, { executeAgentId: 'gone' }), 'codex')
+  assert.equal(api.defaultExecutionAgentId([], {}), '')
+  assert.deepEqual(api.buildRunAgentPayload('t1', ' codex '), { action: 'run-agent', taskId: 't1', agentId: 'codex' })
+  assert.deepEqual(api.buildSetTaskAgentsPayload('t1', { executeAgentId: 'codex', reviewAgentIds: ['remote'] }), { action: 'set-task-agents', taskId: 't1', executeAgentId: 'codex', reviewAgentIds: ['remote'] })
+  assert.deepEqual(api.buildSetTaskAgentsPayload('t1', { reviewAgentIds: null }), { action: 'set-task-agents', taskId: 't1', reviewAgentIds: null })
+  assert.deepEqual(api.actionGroupsForTask({ status: 'open', assignee: { kind: 'unassigned' } }, { hasAgents: true }).secondary, ['run-agent', 'run-session'])
+  assert.deepEqual(api.actionGroupsForTask({ status: 'open', assignee: { kind: 'unassigned' } }).secondary, ['run-session'])
+  assert.deepEqual(api.actionGroupsForTask({ status: 'open', assignee: { kind: 'human' } }, { hasAgents: true }).secondary, [])
+  assert.ok(source.includes('dsh-work-run-agent'))
+  assert.ok(source.includes('dsh-work-review-agent-'))
+  assert.ok(!source.includes("name: 'settings.section'"), 'agent settings belong inside the Work board panel, not DSH system Settings')
+  assert.ok(source.includes("role: 'tab'"), 'Work board uses in-panel Board/Settings tabs')
+  assert.ok(source.includes('tab.settings') && source.includes('tab.board'))
+  assert.ok(!source.includes('AgentsSheet'), 'agent management must not be a plugin-owned modal')
+  assert.ok(!source.includes('Close agents'), 'settings is an in-panel tab, not a modal with a close action')
+  assert.ok(source.includes('aria-busy'))
+})
+
+test('runAgent and setTaskAgents post to the action route', async () => {
+  const { mod } = loadClient()
+  const api = mod.__internals
+  const previousFetch = globalThis.fetch
+  const calls = []
+  globalThis.fetch = async function (url, init) {
+    calls.push({ url, init })
+    return jsonResponse({ ok: true })
+  }
+  try {
+    await api.runAgent('t1', 'codex')
+    await api.setTaskAgents('t1', { executeAgentId: 'codex', reviewAgentIds: ['remote'] })
+    assert.deepEqual(JSON.parse(calls[0].init.body), { action: 'run-agent', taskId: 't1', agentId: 'codex' })
+    assert.deepEqual(JSON.parse(calls[1].init.body), { action: 'set-task-agents', taskId: 't1', executeAgentId: 'codex', reviewAgentIds: ['remote'] })
+    assert.equal(calls[0].init.headers['x-dsh-work'], '1')
+    assert.equal(calls[0].init.headers['content-type'], 'application/json')
   } finally {
     if (previousFetch === undefined) delete globalThis.fetch
     else globalThis.fetch = previousFetch

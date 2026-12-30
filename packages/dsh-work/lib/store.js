@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { normalizeReviewAgent } from './review.js'
+import { normalizeEnvironments, resolveAgentEnvironments } from './environments.js'
 
 export const STATE_VERSION = 1
 export const DEFAULT_FILE_NAME = 'board.json'
@@ -14,6 +15,7 @@ const ACTOR_KINDS = ['human', 'agent', 'system']
 const RUN_STATUSES = ['running', 'completed', 'blocked', 'failed', 'expired', 'cancelled']
 export const REVIEW_STATUSES = Object.freeze(['running', 'completed', 'failed', 'timeout', 'cancelled'])
 export const REVIEW_VERDICTS = Object.freeze(['pass', 'fail', 'unknown'])
+export const EXECUTION_STATUSES = Object.freeze(['running', 'completed', 'blocked', 'failed', 'timeout', 'cancelled'])
 
 function isPlainObject(value) {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return false
@@ -168,6 +170,61 @@ function normalizeReview(id, raw) {
   }
 }
 
+function normalizeExecution(id, raw) {
+  const startedAt = finiteNumber(raw.startedAt, 0)
+  const record = {
+    id,
+    taskId: typeof raw.taskId === 'string' ? raw.taskId : '',
+    runId: typeof raw.runId === 'string' ? raw.runId : '',
+    agentId: typeof raw.agentId === 'string' ? raw.agentId : '',
+    agentName: typeof raw.agentName === 'string' ? raw.agentName : '',
+    kind: raw.kind === 'remote' ? 'remote' : 'local',
+    status: EXECUTION_STATUSES.includes(raw.status) ? raw.status : 'failed',
+    summary: typeof raw.summary === 'string' ? raw.summary : '',
+    evidence: Array.isArray(raw.evidence) ? clone(raw.evidence.filter((entry) => typeof entry === 'string')) : [],
+    artifacts: Array.isArray(raw.artifacts) ? clone(raw.artifacts.filter((entry) => isPlainObject(entry) && typeof entry.path === 'string')) : [],
+    output: typeof raw.output === 'string' ? raw.output : '',
+    exitCode: typeof raw.exitCode === 'number' && Number.isInteger(raw.exitCode) ? raw.exitCode : null,
+    error: typeof raw.error === 'string' ? raw.error : null,
+    reason: typeof raw.reason === 'string' ? raw.reason : null,
+    startedAt,
+    endedAt: typeof raw.endedAt === 'number' && Number.isFinite(raw.endedAt) ? raw.endedAt : null,
+  }
+  return record
+}
+
+function normalizeTaskAgentSelection(raw) {
+  if (!isPlainObject(raw)) return null
+  const selection = {}
+  const executeAgentId = typeof raw.executeAgentId === 'string' ? raw.executeAgentId.trim() : ''
+  if (executeAgentId.length > 0) selection.executeAgentId = executeAgentId
+  if (Array.isArray(raw.reviewAgentIds)) {
+    const ids = []
+    const seen = new Set()
+    for (const entry of raw.reviewAgentIds) {
+      if (typeof entry !== 'string') continue
+      const id = entry.trim()
+      if (id.length === 0 || seen.has(id)) continue
+      seen.add(id)
+      ids.push(id)
+    }
+    selection.reviewAgentIds = ids
+  }
+  return Object.keys(selection).length > 0 ? selection : null
+}
+
+function normalizeAgentList(raw) {
+  const agents = []
+  const seen = new Set()
+  for (let index = 0; index < raw.length; index += 1) {
+    const agent = normalizeReviewAgent(raw[index], 'agents[' + index + ']', () => {})
+    if (!agent || seen.has(agent.id)) continue
+    seen.add(agent.id)
+    agents.push(agent)
+  }
+  return agents
+}
+
 export function normalizeState(raw) {
   const state = emptyState()
   if (!isPlainObject(raw)) return state
@@ -195,16 +252,31 @@ export function normalizeState(raw) {
     }
     if (Object.keys(reviews).length > 0) state.reviews = reviews
   }
-  if (Array.isArray(raw.reviewers)) {
-    const reviewers = []
-    const seen = new Set()
-    for (let index = 0; index < raw.reviewers.length; index += 1) {
-      const agent = normalizeReviewAgent(raw.reviewers[index], 'reviewers[' + index + ']', () => {})
-      if (!agent || seen.has(agent.id)) continue
-      seen.add(agent.id)
-      reviewers.push(agent)
+  const hasEnvironments = Array.isArray(raw.environments)
+  if (Array.isArray(raw.agents) || Array.isArray(raw.reviewers)) {
+    const agents = Array.isArray(raw.agents) ? normalizeAgentList(raw.agents) : normalizeAgentList(raw.reviewers)
+    const environments = hasEnvironments ? normalizeEnvironments(raw.environments) : []
+    const resolved = resolveAgentEnvironments(agents, environments)
+    state.agents = resolved.agents
+    if (hasEnvironments || resolved.environments.length > 0) state.environments = resolved.environments
+  } else if (hasEnvironments) {
+    state.environments = normalizeEnvironments(raw.environments)
+  }
+  if (isPlainObject(raw.taskAgents)) {
+    const taskAgents = {}
+    for (const [taskId, value] of Object.entries(raw.taskAgents)) {
+      if (taskId.length === 0 || !Object.hasOwn(state.tasks, taskId)) continue
+      const selection = normalizeTaskAgentSelection(value)
+      if (selection) taskAgents[taskId] = selection
     }
-    state.reviewers = reviewers
+    if (Object.keys(taskAgents).length > 0) state.taskAgents = taskAgents
+  }
+  if (isPlainObject(raw.executions)) {
+    const executions = {}
+    for (const [id, execution] of Object.entries(raw.executions)) {
+      if (id.length > 0 && isPlainObject(execution)) executions[id] = normalizeExecution(id, execution)
+    }
+    if (Object.keys(executions).length > 0) state.executions = executions
   }
   let maxSeq = 0
   for (const event of state.events) if (event.seq > maxSeq) maxSeq = event.seq

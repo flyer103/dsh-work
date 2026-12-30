@@ -2,14 +2,20 @@ import { FileStore } from './store.js'
 import { WorkBoardService } from './service.js'
 import { createDispatcher } from './dispatcher.js'
 import { createWorkTools } from './tools.js'
-import { createReviewService, normalizeReviewAgents, validateReviewAgent } from './review.js'
+import { createReviewService, normalizeAgents, validateAgent } from './review.js'
+import { createExecutionService } from './execute.js'
+import { discoverAgents, validateHost } from './discover.js'
+import { normalizeEnvironments, resolveAgentEnvironments, validateEnvironment, withLocalEnvironment, LOCAL_ENVIRONMENT_ID } from './environments.js'
 import { WorkBoardError, errorMessage, isWorkBoardError } from './errors.js'
 
 export { FileStore, defaultDataDir } from './store.js'
 export { WorkBoardService } from './service.js'
 export { createDispatcher, buildWorkerPrompt } from './dispatcher.js'
 export { createWorkTools, TOOL_NAMES } from './tools.js'
-export { createReviewService, normalizeReviewAgents, validateReviewAgent, buildReviewPrompt, parseReviewOutput } from './review.js'
+export { createReviewService, normalizeReviewAgents, normalizeAgents, validateReviewAgent, validateAgent, buildReviewPrompt, parseReviewOutput } from './review.js'
+export { createExecutionService, buildExecutionPrompt, parseExecutionOutput } from './execute.js'
+export { discoverAgents, discoverEnvironmentAgents, discoverLocalAgents, discoverRemoteAgents, KNOWN_AGENT_PRESETS } from './discover.js'
+export { normalizeEnvironments, validateEnvironment, resolveAgentEnvironments, withLocalEnvironment, LOCAL_ENVIRONMENT_ID } from './environments.js'
 export { WorkBoardError, BoardError } from './errors.js'
 
 export const PACKAGE_NAME = '@flyer103/dsh-work'
@@ -209,6 +215,28 @@ export async function listWorkspaces(ctx) {
   }
 }
 
+function hostRemoteEnvironments(host) {
+  const stored = host.service.getEnvironments()
+  return stored !== null ? stored : (Array.isArray(host.seedEnvironments) ? host.seedEnvironments : [])
+}
+
+function hostEnvironments(host) {
+  return withLocalEnvironment(hostRemoteEnvironments(host))
+}
+
+function setHostEnvironments(host, environments) {
+  const saved = host.service.setEnvironments(environments)
+  host.seedEnvironments = saved
+  return saved
+}
+
+function setHostAgents(host, agents) {
+  host.service.setAgents(agents)
+  host.review.setAgents(agents)
+  host.execute.setAgents(agents)
+  return agents
+}
+
 export async function performAction(host, body) {
   if (!isPlainObject(body)) throw new WorkBoardError('invalid_input', 'action body must be a JSON object')
   const { service, dispatcher } = host
@@ -262,40 +290,219 @@ export async function performAction(host, body) {
       return { view }
     }
     case 'run-review': {
-      const reviews = host.review.startReview(body.taskId, { trigger: 'manual' })
+      let agentIds
+      let requestedIds
+      if (body.agentIds !== undefined) {
+        if (!Array.isArray(body.agentIds)) throw new WorkBoardError('invalid_input', 'agentIds must be an array of agent ids')
+        const known = new Set(host.review.listAgents().map((entry) => entry.id))
+        const seen = new Set()
+        const ids = []
+        for (let index = 0; index < body.agentIds.length; index += 1) {
+          const entry = body.agentIds[index]
+          if (typeof entry !== 'string' || entry.trim().length === 0) throw new WorkBoardError('invalid_input', 'agentIds[' + index + '] must be a non-empty string')
+          const id = entry.trim()
+          if (seen.has(id)) throw new WorkBoardError('invalid_input', 'agentIds contains duplicate id: ' + id)
+          if (!known.has(id)) throw new WorkBoardError('invalid_input', 'unknown agent: ' + id)
+          seen.add(id)
+          ids.push(id)
+        }
+        if (ids.length === 0) throw new WorkBoardError('review_unavailable', 'no review agents are selected')
+        requestedIds = ids
+        agentIds = ids
+      } else {
+        const selection = service.getTaskAgents(body.taskId)
+        if (selection && Array.isArray(selection.reviewAgentIds)) {
+          const known = new Set(host.review.listAgents().map((entry) => entry.id))
+          agentIds = selection.reviewAgentIds.filter((id) => known.has(id))
+        }
+      }
+      const options = { trigger: 'manual' }
+      if (agentIds !== undefined) options.agentIds = agentIds
+      const reviews = host.review.startReview(body.taskId, options)
+      if (requestedIds !== undefined) service.setTaskAgents(body.taskId, { reviewAgentIds: requestedIds })
       return { view: service.getTask(body.taskId), reviews }
     }
-    case 'save-reviewer': {
-      const source = isPlainObject(body.reviewer) ? body.reviewer : body
-      const validated = validateReviewAgent(source, 'reviewer')
+    case 'run-agent': {
+      if (typeof body.taskId !== 'string' || body.taskId.trim().length === 0) throw new WorkBoardError('invalid_input', 'taskId must be a non-empty string')
+      if (typeof body.agentId !== 'string' || body.agentId.trim().length === 0) throw new WorkBoardError('invalid_input', 'agentId must be a non-empty string')
+      const agentId = body.agentId.trim()
+      const result = host.execute.runTask({ taskId: body.taskId, agentId })
+      service.setTaskAgents(body.taskId, { executeAgentId: agentId })
+      return { view: result.view, execution: result.execution }
+    }
+    case 'set-task-agents': {
+      if (typeof body.taskId !== 'string' || body.taskId.trim().length === 0) throw new WorkBoardError('invalid_input', 'taskId must be a non-empty string')
+      const taskId = body.taskId
+      const task = service.getTask(taskId).task
+      if (task.status === 'done' || task.status === 'cancelled') throw new WorkBoardError('invalid_state', 'cannot change agent selection for a task in status ' + task.status)
+      const patch = {}
+      if (Object.hasOwn(body, 'executeAgentId')) {
+        if (body.executeAgentId === null) {
+          patch.executeAgentId = null
+        } else {
+          if (typeof body.executeAgentId !== 'string' || body.executeAgentId.trim().length === 0) throw new WorkBoardError('invalid_input', 'executeAgentId must be a non-empty string or null')
+          const id = body.executeAgentId.trim()
+          if (!host.review.listAgents().some((entry) => entry.id === id)) throw new WorkBoardError('invalid_input', 'unknown agent: ' + id)
+          patch.executeAgentId = id
+        }
+      }
+      if (Object.hasOwn(body, 'reviewAgentIds')) {
+        if (body.reviewAgentIds === null) {
+          patch.reviewAgentIds = null
+        } else {
+          if (!Array.isArray(body.reviewAgentIds)) throw new WorkBoardError('invalid_input', 'reviewAgentIds must be an array of agent ids or null')
+          const known = new Set(host.review.listAgents().map((entry) => entry.id))
+          const seen = new Set()
+          const ids = []
+          for (let index = 0; index < body.reviewAgentIds.length; index += 1) {
+            const entry = body.reviewAgentIds[index]
+            if (typeof entry !== 'string' || entry.trim().length === 0) throw new WorkBoardError('invalid_input', 'reviewAgentIds[' + index + '] must be a non-empty string')
+            const id = entry.trim()
+            if (seen.has(id)) throw new WorkBoardError('invalid_input', 'reviewAgentIds contains duplicate id: ' + id)
+            if (!known.has(id)) throw new WorkBoardError('invalid_input', 'unknown agent: ' + id)
+            seen.add(id)
+            ids.push(id)
+          }
+          patch.reviewAgentIds = ids
+        }
+      }
+      if (Object.keys(patch).length === 0) throw new WorkBoardError('invalid_input', 'selection requires executeAgentId or reviewAgentIds')
+      const selection = service.setTaskAgents(taskId, patch)
+      return { selection }
+    }
+    case 'discover-agents': {
+      const configured = hostEnvironments(host)
+      const selected = []
+      const selectedIds = new Set()
+      function addEnvironment(environment) {
+        if (!environment || selectedIds.has(environment.id)) return
+        selectedIds.add(environment.id)
+        selected.push(environment)
+        if (selected.length > 10) throw new WorkBoardError('invalid_input', 'at most 10 environments can be scanned')
+      }
+      if (body.environmentIds !== undefined) {
+        if (!Array.isArray(body.environmentIds)) throw new WorkBoardError('invalid_input', 'environmentIds must be an array of environment ids')
+        if (body.environmentIds.length === 0) throw new WorkBoardError('invalid_input', 'environmentIds must contain at least one environment id')
+        for (let index = 0; index < body.environmentIds.length; index += 1) {
+          const rawId = body.environmentIds[index]
+          if (typeof rawId !== 'string' || rawId.trim().length === 0) throw new WorkBoardError('invalid_input', 'environmentIds[' + index + '] must be a non-empty string')
+          const environment = configured.find((entry) => entry.id === rawId.trim())
+          if (!environment) throw new WorkBoardError('invalid_input', 'unknown environment: ' + rawId)
+          addEnvironment(environment)
+        }
+      }
+      if (body.hosts !== undefined) {
+        if (!Array.isArray(body.hosts)) throw new WorkBoardError('invalid_input', 'hosts must be an array of SSH hosts')
+        const seen = new Set()
+        for (let index = 0; index < body.hosts.length; index += 1) {
+          const host = validateHost(body.hosts[index])
+          if (!host) throw new WorkBoardError('invalid_input', 'invalid ssh host: ' + String(body.hosts[index]))
+          if (seen.has(host)) continue
+          seen.add(host)
+          const ephemeralId = 'host-' + host.toLowerCase().replace(/[^a-z0-9._-]+/g, '-')
+          addEnvironment({ id: ephemeralId, name: host, kind: 'remote', host: host })
+        }
+      }
+      if (body.environmentIds === undefined && body.hosts === undefined) {
+        for (const environment of configured) addEnvironment(environment)
+      } else if (body.environmentIds === undefined && body.hosts !== undefined) {
+        const local = configured.find((entry) => entry.kind === 'local')
+        if (local) addEnvironment(local)
+      }
+      const discovery = await discoverAgents({ environments: selected })
+      return { discovery }
+    }
+    case 'save-environment': {
+      const source = isPlainObject(body.environment) ? body.environment : body
+      const validated = validateEnvironment(source, 'environment')
       if (!validated.ok) throw new WorkBoardError('invalid_input', validated.error)
-      const agent = validated.agent
+      const environment = validated.environment
+      const current = hostRemoteEnvironments(host).slice()
+      let next
+      if (body.originalId !== undefined) {
+        if (typeof body.originalId !== 'string' || body.originalId.length === 0) throw new WorkBoardError('invalid_input', 'originalId must be a non-empty string')
+        if (body.originalId === LOCAL_ENVIRONMENT_ID) throw new WorkBoardError('invalid_input', 'local environment cannot be edited')
+        if (body.originalId !== environment.id) throw new WorkBoardError('invalid_input', 'environment id cannot be changed')
+        const index = current.findIndex((entry) => entry.id === body.originalId)
+        if (index === -1) throw new WorkBoardError('invalid_input', 'environment not found: ' + body.originalId)
+        next = current.slice()
+        next[index] = environment
+      } else {
+        if (current.some((entry) => entry.id === environment.id)) throw new WorkBoardError('invalid_input', 'environment id already exists: ' + environment.id)
+        next = current.concat([environment])
+      }
+      const resolved = resolveAgentEnvironments(host.review.listAgents(), next)
+      setHostEnvironments(host, resolved.environments)
+      setHostAgents(host, resolved.agents)
+      return { environments: hostEnvironments(host), agents: host.review.listAgents() }
+    }
+    case 'delete-environment': {
+      const rawId = typeof body.environmentId === 'string' ? body.environmentId : ''
+      if (rawId.trim().length === 0) throw new WorkBoardError('invalid_input', 'environmentId must be a non-empty string')
+      const environmentId = rawId.trim()
+      if (environmentId === LOCAL_ENVIRONMENT_ID) throw new WorkBoardError('invalid_input', 'local environment cannot be deleted')
+      const current = hostRemoteEnvironments(host).slice()
+      if (!current.some((entry) => entry.id === environmentId)) throw new WorkBoardError('invalid_input', 'environment not found: ' + environmentId)
+      const usedBy = host.review.listAgents().filter((entry) => entry.environmentId === environmentId).map((entry) => entry.id)
+      if (usedBy.length > 0) throw new WorkBoardError('invalid_state', 'environment is in use by agents: ' + usedBy.join(', '))
+      const next = current.filter((entry) => entry.id !== environmentId)
+      setHostEnvironments(host, next)
+      return { environments: hostEnvironments(host) }
+    }
+    case 'save-agent':
+    case 'save-reviewer': {
+      const source = isPlainObject(body.agent) ? body.agent : (isPlainObject(body.reviewer) ? body.reviewer : body)
+      const remoteEnvironments = hostRemoteEnvironments(host).slice()
+      const knownEnvironments = withLocalEnvironment(remoteEnvironments)
+      let agentSource = isPlainObject(source) ? Object.assign({}, source) : source
+      if (isPlainObject(agentSource) && typeof agentSource.environmentId === 'string' && agentSource.environmentId.trim() !== '') {
+        const environment = knownEnvironments.find((entry) => entry.id === agentSource.environmentId.trim())
+        if (!environment) throw new WorkBoardError('invalid_input', 'unknown environment: ' + agentSource.environmentId)
+        agentSource.environmentId = environment.id
+        agentSource.kind = environment.kind
+        if (environment.kind === 'remote') {
+          agentSource.host = environment.host
+          if (environment.user !== undefined) agentSource.user = environment.user
+          else delete agentSource.user
+          if (environment.port !== undefined) agentSource.port = environment.port
+          else delete agentSource.port
+        } else {
+          delete agentSource.host
+          delete agentSource.user
+          delete agentSource.port
+        }
+      }
+      const validated = validateAgent(agentSource, 'agent')
+      if (!validated.ok) throw new WorkBoardError('invalid_input', validated.error)
+      const resolved = resolveAgentEnvironments([validated.agent], remoteEnvironments)
+      const agent = resolved.agents[0]
+      setHostEnvironments(host, resolved.environments)
       const current = host.review.listAgents()
       let next
       if (body.originalId !== undefined) {
         if (typeof body.originalId !== 'string' || body.originalId.length === 0) throw new WorkBoardError('invalid_input', 'originalId must be a non-empty string')
-        if (body.originalId !== agent.id) throw new WorkBoardError('invalid_input', 'reviewer id cannot be changed')
+        if (body.originalId !== agent.id) throw new WorkBoardError('invalid_input', 'agent id cannot be changed')
         const index = current.findIndex((entry) => entry.id === body.originalId)
-        if (index === -1) throw new WorkBoardError('invalid_input', 'reviewer not found: ' + body.originalId)
+        if (index === -1) throw new WorkBoardError('invalid_input', 'agent not found: ' + body.originalId)
         next = current.slice()
         next[index] = agent
       } else {
-        if (current.some((entry) => entry.id === agent.id)) throw new WorkBoardError('invalid_input', 'reviewer id already exists: ' + agent.id)
+        if (current.some((entry) => entry.id === agent.id)) throw new WorkBoardError('invalid_input', 'agent id already exists: ' + agent.id)
         next = current.concat([agent])
       }
-      service.setReviewers(next)
-      host.review.setAgents(next)
-      return { reviewers: host.review.listAgents() }
+      setHostAgents(host, next)
+      return { agents: host.review.listAgents(), environments: hostEnvironments(host) }
     }
+    case 'delete-agent':
     case 'delete-reviewer': {
-      if (typeof body.reviewerId !== 'string' || body.reviewerId.trim().length === 0) throw new WorkBoardError('invalid_input', 'reviewerId must be a non-empty string')
-      const reviewerId = body.reviewerId.trim()
+      const rawId = typeof body.agentId === 'string' ? body.agentId : body.reviewerId
+      if (typeof rawId !== 'string' || rawId.trim().length === 0) throw new WorkBoardError('invalid_input', 'agentId must be a non-empty string')
+      const agentId = rawId.trim()
       const current = host.review.listAgents()
-      if (!current.some((entry) => entry.id === reviewerId)) throw new WorkBoardError('invalid_input', 'reviewer not found: ' + reviewerId)
-      const next = current.filter((entry) => entry.id !== reviewerId)
-      service.setReviewers(next)
-      host.review.setAgents(next)
-      return { reviewers: host.review.listAgents() }
+      if (!current.some((entry) => entry.id === agentId)) throw new WorkBoardError('invalid_input', 'agent not found: ' + agentId)
+      const next = current.filter((entry) => entry.id !== agentId)
+      setHostAgents(host, next)
+      return { agents: host.review.listAgents() }
     }
     default:
       throw new WorkBoardError('invalid_input', 'unknown action: ' + body.action)
@@ -376,8 +583,16 @@ function registerRoutes(ctx, host) {
       if (!Array.isArray(reviews[review.taskId])) reviews[review.taskId] = []
       reviews[review.taskId].push(review)
     }
-    state.reviewAgents = host.review.listAgents()
+    const executions = {}
+    for (const execution of service.listExecutions()) {
+      if (!Array.isArray(executions[execution.taskId])) executions[execution.taskId] = []
+      executions[execution.taskId].push(execution)
+    }
+    state.agents = host.review.listAgents()
+    state.environments = hostEnvironments(host)
+    state.taskAgents = service.listTaskAgents()
     state.reviews = reviews
+    state.executions = executions
     sendJson(res, 200, { ok: true, state })
   })
   registerRoute(ctx, webServer, ROUTE_PREFIX + 'state', stateHandler)
@@ -387,7 +602,7 @@ function registerRoutes(ctx, host) {
     const taskId = url.searchParams.get('taskId')
     if (taskId === null || taskId.length === 0) throw new WorkBoardError('invalid_input', 'taskId query parameter is required')
     const view = service.getTask(taskId)
-    const payload = { ok: true, view, reviews: service.getReviews(taskId) }
+    const payload = { ok: true, view, reviews: service.getReviews(taskId), executions: service.getExecutions(taskId), taskAgents: service.getTaskAgents(taskId) }
     sendJson(res, 200, payload)
   })
   registerRoute(ctx, webServer, ROUTE_PREFIX + 'task', taskHandler)
@@ -443,7 +658,8 @@ export function createHost(ctx, config = {}) {
   const sweepMs = positiveNumber(cfg.sweepMs, DEFAULT_SWEEP_MS)
   const promptTimeoutMs = cfg.promptTimeoutMs === 0 ? 0 : positiveNumber(cfg.promptTimeoutMs, DEFAULT_PROMPT_TIMEOUT_MS)
   const boardName = typeof cfg.boardName === 'string' && cfg.boardName.trim().length > 0 ? cfg.boardName.trim() : DEFAULT_BOARD_NAME
-  const configReviewAgents = normalizeReviewAgents(cfg.reviewAgents, (message) => warn(ctx, '[dsh-work] review config: ' + message))
+  const configAgents = normalizeAgents(cfg.agents !== undefined ? cfg.agents : cfg.reviewAgents, (message) => warn(ctx, '[dsh-work] agent config: ' + message))
+  const configEnvironments = normalizeEnvironments(cfg.environments, (message) => warn(ctx, '[dsh-work] environment config: ' + message))
   const store = new FileStore(dataDir === undefined ? {} : { dataDir })
   const service = new WorkBoardService({ store, now, defaultLeaseMs: leaseMs })
   const dispatcher = createDispatcher({
@@ -451,13 +667,32 @@ export function createHost(ctx, config = {}) {
     getSessionController: () => getService(ctx, 'sessionController'),
     promptTimeoutMs,
   })
-  const storedReviewers = service.getReviewers()
-  const review = createReviewService({ service, agents: storedReviewers !== null ? storedReviewers : configReviewAgents, now })
+  const storedAgents = service.getAgents()
+  const storedEnvironments = service.getEnvironments()
+  const resolved = resolveAgentEnvironments(storedAgents !== null ? storedAgents : configAgents, storedEnvironments !== null ? storedEnvironments : configEnvironments)
+  const agents = resolved.agents
+  const seedEnvironments = resolved.environments
+  const review = createReviewService({ service, agents, now })
+  const execute = createExecutionService({ service, agents, now, leaseMs })
+  service.setRunHooks({
+    onRunStopped: (payload) => {
+      execute.cancelRun(payload.taskId, payload.runId, payload.reason, payload.cause)
+    },
+  })
   service.setReviewHooks({
     onReviewEntered: (payload) => {
       if (!review.hasAgents()) return
+      const selection = service.getTaskAgents(payload.taskId)
+      let agentIds
+      if (selection && Array.isArray(selection.reviewAgentIds)) {
+        const known = new Set(review.listAgents().map((entry) => entry.id))
+        agentIds = selection.reviewAgentIds.filter((id) => known.has(id))
+        if (agentIds.length === 0) return
+      }
       try {
-        review.startReview(payload.taskId, { trigger: 'auto' })
+        const options = { trigger: 'auto' }
+        if (agentIds !== undefined) options.agentIds = agentIds
+        review.startReview(payload.taskId, options)
       } catch (error) {
         warn(ctx, '[dsh-work] auto review failed: ' + errorMessage(error))
       }
@@ -467,11 +702,14 @@ export function createHost(ctx, config = {}) {
     },
   })
   const tools = createWorkTools({ service })
-  const host = { store, service, dispatcher, review, tools, boardName, sweepMs, leaseMs, now, get reviewAgents() { return review.listAgents() } }
+  const host = { store, service, dispatcher, review, execute, tools, boardName, sweepMs, leaseMs, now, seedEnvironments, get agents() { return review.listAgents() }, get environments() { return hostEnvironments(host) } }
   try {
-    runEffect(ctx, () => () => review.dispose(), 'dsh-work: review processes')
+    runEffect(ctx, () => () => {
+      execute.dispose()
+      review.dispose()
+    }, 'dsh-work: agent processes')
   } catch (error) {
-    warn(ctx, '[dsh-work] review cleanup not registered: ' + errorMessage(error))
+    warn(ctx, '[dsh-work] agent cleanup not registered: ' + errorMessage(error))
   }
   registerRoutes(ctx, host)
   registerTools(ctx, host)

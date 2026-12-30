@@ -48,9 +48,13 @@ window.__ModuleLoader__.load({
 
     const EN = {
       panel: 'Work board',
+      tab: {
+        board: 'Board',
+        settings: 'Settings',
+      },
       eyebrow: 'DSH Work',
       title: 'Work board',
-      subtitle: 'Coordinate tasks, sessions, leases, and human acceptance on one board.',
+      subtitle: 'Coordinate tasks, sessions, leases, and human acceptance on one board. Manage CLI agents in the Settings tab.',
       loading: 'Reading the board…',
       retry: 'Try again',
       dismiss: 'Dismiss',
@@ -198,6 +202,10 @@ window.__ModuleLoader__.load({
         run: 'Run agent review',
         started: 'Agent review started.',
         output: 'Output',
+        selectionLabel: 'Review agents',
+        selectionHint: 'Selected agents run automatically when this task enters review. Reviews are advisory.',
+        selectionEmpty: 'No review agents selected. Automatic review is skipped and manual review is disabled until you select at least one.',
+        selectionSaved: 'Review agents updated.',
         kind: {
           local: 'Local',
           remote: 'Remote',
@@ -219,36 +227,97 @@ window.__ModuleLoader__.load({
           manual: 'Manual',
         },
       },
-      reviewers: {
-        open: 'Reviewers',
-        title: 'Review agents',
-        hint: 'Reviewers run when a task enters review or when you click Run agent review. Changes apply to new reviews immediately.',
-        empty: 'No review agents configured.',
-        add: 'Add reviewer',
+      environments: {
+        title: 'Environments',
+        hint: 'Configure where agents run. Local is this machine; add SSH environments, then scan their known CLI agents automatically.',
+        loading: 'Reading environments…',
+        add: 'Add environment',
         edit: 'Edit',
         delete: 'Delete',
         confirmDelete: 'Confirm delete',
         keep: 'Keep',
-        idLabel: 'Reviewer id',
+        builtin: 'Built-in',
+        idLabel: 'Environment id',
         idHint: 'Unique id; cannot be changed after saving.',
         nameLabel: 'Display name',
-        kindLabel: 'Kind',
-        commandLabel: 'Command',
-        commandHint: 'Executable on the Host (local) or on the remote machine (remote).',
-        argsLabel: 'Arguments (one per line)',
-        cwdLabel: 'Working directory (optional)',
         hostLabel: 'SSH host',
+        hostHint: 'SSH config alias or hostname; key-based auth (BatchMode=yes).',
+        hostRequired: 'Enter an SSH host.',
         userLabel: 'SSH user (optional)',
         portLabel: 'SSH port (optional)',
+        portInvalid: 'Enter an SSH port between 1 and 65535.',
+        localMachine: 'This machine',
+        scan: 'Scan',
+        scanning: 'Scanning…',
+        scanAll: 'Scan all',
+        agentCount: 'Agents: {count}',
+        saved: 'Environment saved. Scanning for agents…',
+        deleted: 'Environment deleted.',
+        idRequired: 'Enter an environment id.',
+        inUse: 'Delete its agents before removing this environment.',
+        save: 'Save environment',
+        saving: 'Saving…',
+      },
+      agents: {
+        title: 'Agents',
+        hint: 'Bind each CLI agent to an environment, then use it to execute tasks and review results. Changes apply to new runs immediately.',
+        loading: 'Reading agents…',
+        empty: 'No agents configured.',
+        add: 'Add agent',
+        edit: 'Edit',
+        delete: 'Delete',
+        confirmDelete: 'Confirm delete',
+        keep: 'Keep',
+        idLabel: 'Agent id',
+        idHint: 'Unique id; cannot be changed after saving.',
+        nameLabel: 'Display name',
+        environmentLabel: 'Environment',
+        environmentHint: 'The agent runs in this environment; SSH connection details come from the environment configuration.',
+        environmentRequired: 'Choose an environment.',
+        presetLabel: 'Agent type',
+        presetHint: 'Presets fill the command and arguments. Choose Custom command to enter your own.',
+        preset: {
+          claude: 'Claude Code',
+          codex: 'Codex CLI',
+          pi: 'Pi',
+          kimi: 'Kimi Code',
+          custom: 'Custom command',
+        },
+        commandLabel: 'Command',
+        commandHint: 'Executable in the selected environment.',
+        argsLabel: 'Arguments (one per line)',
+        cwdLabel: 'Working directory (optional)',
+        cwdHint: 'Local agents default to the task workspace directory; remote agents default to the remote home directory.',
         timeoutLabel: 'Timeout in seconds',
-        save: 'Save reviewer',
+        timeoutHint: 'Maximum time for one execution or review run (default 300).',
+        advancedOpen: 'Advanced options',
+        advancedHint: 'Command, arguments, working directory and timeout. Working directory is optional: local agents default to the task workspace, remote agents to the remote home directory.',
+        availableTitle: 'Available agents',
+        availableHint: 'Agents detected in each configured environment. Add one with a click; details remain editable.',
+        availableNone: 'No known agent CLI found in this environment.',
+        scan: 'Scan',
+        scanning: 'Scanning…',
+        addDiscovered: 'Add',
+        added: 'Added',
+        save: 'Save agent',
         saving: 'Saving…',
         cancel: 'Cancel',
-        idRequired: 'Enter a reviewer id.',
+        idRequired: 'Enter an agent id.',
         commandRequired: 'Enter a command.',
-        saved: 'Reviewer saved.',
-        deleted: 'Reviewer deleted.',
-        close: 'Close reviewers',
+        saved: 'Agent saved.',
+        deleted: 'Agent deleted.',
+      },
+      execution: {
+        title: 'Agent executions',
+        output: 'Output',
+        status: {
+          running: 'Running',
+          completed: 'Completed',
+          blocked: 'Blocked',
+          failed: 'Failed',
+          timeout: 'Timed out',
+          cancelled: 'Cancelled',
+        },
       },
       event: {
         'task.created': 'Created',
@@ -278,6 +347,12 @@ window.__ModuleLoader__.load({
         sessionInputPlaceholder: 'session-…',
         sessionHint: 'Use a DSH Session ID for an existing session.',
         runInSession: 'Run in session',
+        runAgentOpen: 'Run with agent…',
+        runAgentLabel: 'Agent',
+        runAgentHint: 'Runs this task with the selected local or remote agent. Only agents that can claim this task are shown.',
+        runAgent: 'Run with agent',
+        runAgentStarted: 'Started with {agentId}.',
+        needAgent: 'Choose an agent first.',
         assignOpen: 'Assign…',
         assignHint: 'Assigning does not start the task; use Run or let the assigned session claim it.',
         assignKindLabel: 'Assignee kind',
@@ -323,9 +398,13 @@ window.__ModuleLoader__.load({
 
     const ZH = {
       panel: '工作板',
+      tab: {
+        board: '看板',
+        settings: '设置',
+      },
       eyebrow: 'DSH Work',
       title: '工作板',
-      subtitle: '在一块看板上协调任务、会话、租约与人工验收。',
+      subtitle: '在一块看板上协调任务、会话、租约与人工验收。CLI Agent 在“设置”页签中管理。',
       loading: '正在读取看板…',
       retry: '重试',
       dismiss: '关闭',
@@ -473,6 +552,10 @@ window.__ModuleLoader__.load({
         run: '发起智能体评审',
         started: '智能体评审已启动。',
         output: '输出',
+        selectionLabel: '评审 Agent',
+        selectionHint: '选中的 Agent 会在任务进入 review 时自动运行；评审仅供参考。',
+        selectionEmpty: '未选择评审 Agent。自动评审会被跳过，手动评审也已被禁用；请至少选择一个。',
+        selectionSaved: '评审 Agent 已更新。',
         kind: {
           local: '本地',
           remote: '远程',
@@ -494,36 +577,97 @@ window.__ModuleLoader__.load({
           manual: '手动',
         },
       },
-      reviewers: {
-        open: '评审 Agent',
-        title: '评审 Agent 配置',
-        hint: '任务进入 review 或点击“发起智能体评审”时运行评审 Agent；修改后对新的评审立即生效。',
-        empty: '还没有配置评审 Agent。',
-        add: '新增评审 Agent',
+      environments: {
+        title: '环境管理',
+        hint: '配置 Agent 运行的环境。本地是当前机器；可单独添加 SSH 环境，并自动扫描环境中的已知 Agent CLI。',
+        loading: '正在读取环境…',
+        add: '新增环境',
         edit: '编辑',
         delete: '删除',
         confirmDelete: '确认删除',
         keep: '保留',
-        idLabel: '评审 Agent ID',
+        builtin: '内置',
+        idLabel: '环境 ID',
         idHint: '唯一 ID，保存后不可修改。',
         nameLabel: '显示名称',
-        kindLabel: '类型',
-        commandLabel: '命令',
-        commandHint: '本地在 Host 上执行，远程在远程机器上执行。',
-        argsLabel: '参数（每行一个）',
-        cwdLabel: '工作目录（可选）',
         hostLabel: 'SSH Host',
+        hostHint: 'SSH 配置别名或主机名，使用密钥认证（BatchMode=yes）。',
+        hostRequired: '请填写 SSH Host。',
         userLabel: 'SSH 用户（可选）',
         portLabel: 'SSH 端口（可选）',
+        portInvalid: '请输入 1 到 65535 之间的 SSH 端口。',
+        localMachine: '当前机器',
+        scan: '扫描',
+        scanning: '扫描中…',
+        scanAll: '扫描全部',
+        agentCount: 'Agent 数：{count}',
+        saved: '环境已保存，正在扫描可用 Agent…',
+        deleted: '环境已删除。',
+        idRequired: '请填写环境 ID。',
+        inUse: '请先删除使用此环境的 Agent，再删除环境。',
+        save: '保存环境',
+        saving: '保存中…',
+      },
+      agents: {
+        title: 'Agent 管理',
+        hint: '将每个 CLI Agent 绑定到环境，之后可在任务执行与评审时选择使用；修改对新运行立即生效。',
+        loading: '正在读取 Agent…',
+        empty: '还没有配置 Agent。',
+        add: '新增 Agent',
+        edit: '编辑',
+        delete: '删除',
+        confirmDelete: '确认删除',
+        keep: '保留',
+        idLabel: 'Agent ID',
+        idHint: '唯一 ID，保存后不可修改。',
+        nameLabel: '显示名称',
+        environmentLabel: '运行环境',
+        environmentHint: 'Agent 运行在该环境中；SSH 连接信息来自环境配置。',
+        environmentRequired: '请选择环境。',
+        presetLabel: 'Agent 类型',
+        presetHint: '预置会填入命令与参数；选择“自定义命令”可自行填写。',
+        preset: {
+          claude: 'Claude Code',
+          codex: 'Codex CLI',
+          pi: 'Pi',
+          kimi: 'Kimi Code',
+          custom: '自定义命令',
+        },
+        commandLabel: '命令',
+        commandHint: '在所选环境中执行的命令。',
+        argsLabel: '参数（每行一个）',
+        cwdLabel: '工作目录（可选）',
+        cwdHint: '本地 Agent 默认使用任务工作目录；远程 Agent 默认使用远端 home 目录。',
         timeoutLabel: '超时时间（秒）',
-        save: '保存评审 Agent',
+        timeoutHint: '单次执行或评审运行的最长时间（默认 300 秒）。',
+        advancedOpen: '高级选项',
+        advancedHint: '命令、参数、工作目录与超时。工作目录可选：本地 Agent 默认使用任务工作空间，远程 Agent 默认使用远端 home 目录。',
+        availableTitle: '可用 Agent',
+        availableHint: '在所有已配置的环境中检测到的 Agent。点击即可添加，连接信息来自环境配置。',
+        availableNone: '此环境中未检测到已知的 Agent CLI。',
+        scan: '扫描',
+        scanning: '扫描中…',
+        addDiscovered: '添加',
+        added: '已添加',
+        save: '保存 Agent',
         saving: '保存中…',
         cancel: '取消',
-        idRequired: '请填写评审 Agent ID。',
+        idRequired: '请填写 Agent ID。',
         commandRequired: '请填写命令。',
-        saved: '评审 Agent 已保存。',
-        deleted: '评审 Agent 已删除。',
-        close: '关闭评审 Agent 配置',
+        saved: 'Agent 已保存。',
+        deleted: 'Agent 已删除。',
+      },
+      execution: {
+        title: 'Agent 执行',
+        output: '输出',
+        status: {
+          running: '运行中',
+          completed: '已完成',
+          blocked: '阻塞',
+          failed: '失败',
+          timeout: '超时',
+          cancelled: '已取消',
+        },
       },
       event: {
         'task.created': '已创建',
@@ -553,6 +697,12 @@ window.__ModuleLoader__.load({
         sessionInputPlaceholder: 'session-…',
         sessionHint: '请填写已有会话的 DSH 会话 ID。',
         runInSession: '在会话中运行',
+        runAgentOpen: '使用 Agent 运行…',
+        runAgentLabel: 'Agent',
+        runAgentHint: '使用选中的本地或远程 Agent 执行任务；只显示可领取此任务的 Agent。',
+        runAgent: '使用 Agent 运行',
+        runAgentStarted: '已由 {agentId} 启动。',
+        needAgent: '请先选择一个 Agent。',
         assignOpen: '分配…',
         assignHint: '分配不会启动任务；请使用“运行”，或让已分配的会话自行领取。',
         assignKindLabel: '负责人类型',
@@ -616,6 +766,11 @@ window.__ModuleLoader__.load({
       .dw-sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
       .dw-page { display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0; max-width: 1500px; margin: 0 auto; padding: clamp(1rem, 2.5vw, 2rem); gap: 1rem; }
       .dw-header { display: flex; flex: none; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1rem 1.5rem; }
+      .dw-tabs { display: flex; flex: none; align-items: center; gap: 3px; margin: 0; padding: 0; overflow-x: auto; border-bottom: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.22)); }
+      .dw-tab { position: relative; display: inline-flex; flex: none; align-items: center; gap: .4375rem; margin: 0 0 -1px; padding: .625rem .875rem .6875rem; color: var(--dsw-alias-label-secondary, #6f7784); background: transparent; border: 0; border-bottom: 2px solid transparent; border-radius: .5rem .5rem 0 0; font: inherit; font-size: .84375rem; cursor: pointer; }
+      .dw-tab:hover { color: var(--dsw-alias-label-primary, #20242a); background: var(--dsw-alias-interactive-bg-hover, rgba(127,135,148,.1)); }
+      .dw-tab[aria-selected="true"] { color: var(--dsw-alias-label-primary, #20242a); border-bottom-color: var(--dsw-alias-brand-primary, #4b63d8); font-weight: 600; }
+      .dw-tab:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary, #4b63d8); outline-offset: 2px; }
       .dw-header-main { flex: 1 1 16rem; min-width: 0; }
       .dw-eyebrow { margin: 0 0 .375rem; color: var(--dsw-alias-brand-primary, #4b63d8); font-size: .6875rem; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; }
       .dw-title { margin: 0; font-size: 1.75rem; font-weight: 600; line-height: 1.2; letter-spacing: -.01em; overflow-wrap: anywhere; }
@@ -628,7 +783,7 @@ window.__ModuleLoader__.load({
       .dw-filter-button[aria-pressed="true"] { color: var(--dsw-alias-label-primary, #20242a); background: var(--dsw-alias-bg-layer-1, #fff); border-color: var(--dsw-alias-border-l2, rgba(127,135,148,.3)); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
       .dw-filter-label { overflow: hidden; text-overflow: ellipsis; }
       .dw-filter-count { color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .75rem; font-variant-numeric: tabular-nums; }
-      .dw-alert { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; margin: 0 0 .75rem; padding: .625rem .75rem; color: var(--dsw-alias-state-error-primary, #c83c3c); background: var(--dsw-alias-state-error-secondary, rgba(200,60,60,.08)); border: 1px solid var(--dsw-alias-state-error-tertiary, rgba(200,60,60,.25)); border-radius: .625rem; font-size: .8125rem; line-height: 1.55; }
+      .dw-alert { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; margin: 0 0 .75rem; padding: .625rem .75rem; color: var(--dsw-alias-state-error-primary, #c83c3c); background: rgba(200,60,60,.1); border: 1px solid rgba(200,60,60,.3); border-radius: .625rem; font-size: .8125rem; line-height: 1.55; }
       .dw-alert--banner { flex: none; position: sticky; top: 0; z-index: 3; box-shadow: 0 4px 16px rgba(0,0,0,.08); }
       .dw-alert-text { min-width: 0; overflow-wrap: anywhere; }
       .dw-alert-actions { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: .375rem; }
@@ -640,7 +795,7 @@ window.__ModuleLoader__.load({
       .dw-button--primary:hover { background: var(--dsw-alias-button-primary-hover, #3149b8); }
       .dw-button--primary:disabled:hover { background: var(--dsw-alias-button-primary-fill, #405bcf); }
       .dw-button--danger { color: var(--dsw-alias-state-error-primary, #c83c3c); border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary, #c83c3c) 35%, transparent); background: transparent; }
-      .dw-button--danger:hover { background: var(--dsw-alias-state-error-secondary, rgba(200,60,60,.08)); }
+      .dw-button--danger:hover { background: rgba(200,60,60,.12); }
       .dw-button--danger:disabled:hover { background: transparent; }
       .dw-button--quiet { padding-inline: .5rem; border-color: transparent; background: transparent; color: var(--dsw-alias-label-secondary, #68707c); }
       .dw-button--quiet:hover { color: var(--dsw-alias-label-primary, #20242a); background: var(--dsw-alias-interactive-bg-hover, rgba(127,135,148,.1)); }
@@ -720,7 +875,7 @@ window.__ModuleLoader__.load({
       .dw-fact-label { flex: none; min-width: 5rem; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .75rem; }
       .dw-fact-value { min-width: 0; overflow-wrap: anywhere; color: var(--dsw-alias-label-primary, #20242a); }
       .dw-description { margin: 0; color: var(--dsw-alias-label-primary, #20242a); font-size: .875rem; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
-      .dw-error-note { margin: .5rem 0 0; padding: .5rem .625rem; color: var(--dsw-alias-state-error-primary, #c83c3c); background: var(--dsw-alias-state-error-secondary, rgba(200,60,60,.08)); border-radius: .5rem; font-size: .8125rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .dw-error-note { margin: .5rem 0 0; padding: .5rem .625rem; color: var(--dsw-alias-state-error-primary, #c83c3c); background: rgba(200,60,60,.1); border-radius: .5rem; font-size: .8125rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
       .dw-session-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .375rem; }
       .dw-session-id { flex: 1 1 9rem; min-width: 0; padding: .3125rem .5rem; background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.08)); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.18)); border-radius: .4375rem; overflow-wrap: anywhere; }
       .dw-copy-control { display: inline-flex; flex: none; align-items: center; gap: .375rem; }
@@ -775,22 +930,47 @@ window.__ModuleLoader__.load({
       .dw-review-head { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem .5rem; }
       .dw-review-name { font-size: .8125rem; font-weight: 600; overflow-wrap: anywhere; }
       .dw-review-kind { color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .6875rem; }
+      .dw-review-env { color: var(--dsw-alias-label-secondary, #68707c); background: var(--dsw-alias-bg-layer-1, #fff); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.16)); border-radius: 999px; padding: .0625rem .375rem; font-size: .6875rem; white-space: nowrap; }
       .dw-review-verdict { color: var(--dsw-alias-label-secondary, #68707c); font-size: .75rem; font-weight: 600; }
       .dw-review-meta { color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .6875rem; }
       .dw-review-summary { margin: 0; color: var(--dsw-alias-label-primary, #20242a); font-size: .8125rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
       .dw-review-output { color: var(--dsw-alias-label-secondary, #68707c); font-size: .75rem; }
       .dw-review-output summary { cursor: pointer; }
       .dw-review-pre { margin: .375rem 0 0; padding: .5rem; max-height: 16rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--dsw-alias-bg-layer-1, #fff); border-radius: .5rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .6875rem; }
-      .dw-sheet--reviewers { width: min(42rem, 92vw); }
-      .dw-reviewer-list { display: flex; flex-direction: column; gap: .5rem; margin: 0; padding: 0; list-style: none; }
-      .dw-reviewer-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: .625rem .75rem; border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.16)); border-radius: .625rem; background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.06)); }
-      .dw-reviewer-main { display: flex; flex-direction: column; gap: .25rem; min-width: 0; flex: 1 1 14rem; }
-      .dw-reviewer-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: .375rem .5rem; }
-      .dw-reviewer-name { font-size: .8125rem; font-weight: 600; overflow-wrap: anywhere; }
-      .dw-reviewer-kind { color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .6875rem; }
-      .dw-reviewer-id { color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .6875rem; }
-      .dw-reviewer-command { color: var(--dsw-alias-label-secondary, #68707c); font-size: .75rem; overflow-wrap: anywhere; }
-      .dw-reviewer-actions { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: .25rem; }
+      .dw-agent-list { display: flex; flex-direction: column; gap: .5rem; margin: 0; padding: 0; list-style: none; }
+      .dw-agent-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: .625rem .75rem; border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.16)); border-radius: .625rem; background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.06)); }
+      .dw-agent-main { display: flex; flex-direction: column; gap: .25rem; min-width: 0; flex: 1 1 14rem; }
+      .dw-agent-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: .375rem .5rem; }
+      .dw-agent-name { font-size: .8125rem; font-weight: 600; overflow-wrap: anywhere; }
+      .dw-agent-kind { color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .6875rem; }
+      .dw-agent-env { color: var(--dsw-alias-label-secondary, #68707c); background: var(--dsw-alias-bg-layer-1, #fff); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.16)); border-radius: 999px; padding: .0625rem .375rem; font-size: .6875rem; white-space: nowrap; }
+      .dw-agent-id { color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .6875rem; }
+      .dw-agent-command { color: var(--dsw-alias-label-secondary, #68707c); font-size: .75rem; overflow-wrap: anywhere; }
+      .dw-agent-actions { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: .25rem; }
+      .dw-selection { margin-bottom: .75rem; }
+      .dw-selection-list { display: flex; flex-direction: column; gap: .375rem; margin: .5rem 0 0; padding: 0; list-style: none; }
+      .dw-selection-option { display: flex; align-items: center; gap: .5rem; min-height: 1.75rem; font-size: .8125rem; }
+      .dw-checkbox { width: 1rem; height: 1rem; flex: none; accent-color: var(--dsw-alias-brand-primary, #4b63d8); }
+      .dw-checkbox-label { display: flex; align-items: center; gap: .375rem; flex-wrap: wrap; }
+      .dw-settings-page { display: flex; flex-direction: column; gap: 1rem; width: 100%; max-width: 45rem; min-width: 0; color: var(--dsw-alias-label-primary, #20242a); }
+      .dw-settings-page, .dw-settings-page * { box-sizing: border-box; }
+      .dw-settings-form { display: flex; flex-direction: column; gap: .75rem; min-width: 0; }
+      .dw-settings-head { display: flex; flex-direction: column; gap: .375rem; min-width: 0; }
+      .dw-settings-toolbar { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .75rem; min-width: 0; }
+      .dw-settings-title { margin: 0; font-size: 1rem; line-height: 1.5rem; font-weight: 500; }
+      .dw-settings-intro { margin: 0; font-size: .875rem; line-height: 1.375rem; color: var(--dsw-alias-label-tertiary, #8a919c); }
+      .dw-settings-section { display: flex; flex-direction: column; gap: .75rem; min-width: 0; }
+      .dw-settings-section + .dw-settings-section { padding-top: .75rem; border-top: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.16)); }
+      .dw-settings-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem; }
+      .dw-settings-advanced { border-top: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.16)); padding-top: .75rem; }
+      .dw-settings-advanced > summary { cursor: pointer; color: var(--dsw-alias-label-secondary, #68707c); font-size: .8125rem; font-weight: 600; line-height: 1.5; }
+      .dw-settings-advanced > summary:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary, #4b63d8); outline-offset: 2px; border-radius: .25rem; }
+      .dw-settings-advanced-body { display: flex; flex-direction: column; gap: .75rem; margin-top: .75rem; min-width: 0; }
+      .dw-settings-subtitle { margin: 0; font-size: .9375rem; line-height: 1.4; font-weight: 600; }
+      .dw-settings-discovery { display: flex; flex-direction: column; gap: .75rem; margin-top: .25rem; padding-top: .75rem; border-top: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.16)); }
+      .dw-settings-subgroup { display: flex; flex-direction: column; gap: .375rem; min-width: 0; }
+      .dw-discovery-group-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .375rem .5rem; }
+      .dw-env-target { color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .6875rem; overflow-wrap: anywhere; }
       .dw-sheet-overlay { position: absolute; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: 1rem; background: color-mix(in srgb, var(--dsw-alias-label-primary, #20242a) 28%, transparent); }
       .dw-sheet { display: flex; flex-direction: column; width: min(35rem, 92vw); max-height: calc(100% - 2rem); overflow: hidden; background: var(--dsw-alias-bg-layer-1, #fff); border: 1px solid var(--dsw-alias-border-l2, rgba(127,135,148,.3)); border-radius: 1rem; box-shadow: 0 1.5rem 4rem rgba(0,0,0,.24); }
       .dw-sheet-form { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
@@ -956,6 +1136,26 @@ window.__ModuleLoader__.load({
       return requestJson(API_ACTION, { method: 'POST', body: buildStartPayload(taskId, options) })
     }
 
+    function buildRunAgentPayload(taskId, agentId) {
+      return { action: 'run-agent', taskId: taskId, agentId: String(agentId || '').trim() }
+    }
+
+    async function runAgent(taskId, agentId) {
+      return requestJson(API_ACTION, { method: 'POST', body: buildRunAgentPayload(taskId, agentId) })
+    }
+
+    function buildSetTaskAgentsPayload(taskId, selection) {
+      const source = selection || {}
+      const payload = { action: 'set-task-agents', taskId: taskId }
+      if (Object.prototype.hasOwnProperty.call(source, 'executeAgentId')) payload.executeAgentId = source.executeAgentId
+      if (Object.prototype.hasOwnProperty.call(source, 'reviewAgentIds')) payload.reviewAgentIds = source.reviewAgentIds
+      return payload
+    }
+
+    async function setTaskAgents(taskId, selection) {
+      return requestJson(API_ACTION, { method: 'POST', body: buildSetTaskAgentsPayload(taskId, selection) })
+    }
+
     function buildRejectPayload(taskId, reason) {
       const payload = { action: 'reject-task', taskId: taskId }
       const text = typeof reason === 'string' ? reason.trim() : ''
@@ -979,22 +1179,48 @@ window.__ModuleLoader__.load({
       return requestJson(API_ACTION, { method: 'POST', body: { action: 'cancel-task', taskId: taskId } })
     }
 
-    async function runReview(taskId) {
-      return requestJson(API_ACTION, { method: 'POST', body: { action: 'run-review', taskId: taskId } })
+    async function runReview(taskId, agentIds) {
+      const body = { action: 'run-review', taskId: taskId }
+      if (Array.isArray(agentIds)) body.agentIds = agentIds
+      return requestJson(API_ACTION, { method: 'POST', body: body })
     }
 
-    function buildSaveReviewerPayload(reviewer, originalId) {
-      const payload = { action: 'save-reviewer', reviewer: reviewer }
+    function buildSaveAgentPayload(agent, originalId) {
+      const payload = { action: 'save-agent', agent: agent }
       if (typeof originalId === 'string' && originalId) payload.originalId = originalId
       return payload
     }
 
-    async function saveReviewer(reviewer, originalId) {
-      return requestJson(API_ACTION, { method: 'POST', body: buildSaveReviewerPayload(reviewer, originalId) })
+    async function saveAgent(agent, originalId) {
+      return requestJson(API_ACTION, { method: 'POST', body: buildSaveAgentPayload(agent, originalId) })
     }
 
-    async function deleteReviewer(reviewerId) {
-      return requestJson(API_ACTION, { method: 'POST', body: { action: 'delete-reviewer', reviewerId: reviewerId } })
+    async function deleteAgent(agentId) {
+      return requestJson(API_ACTION, { method: 'POST', body: { action: 'delete-agent', agentId: agentId } })
+    }
+
+    async function discoverAgents(environmentIds) {
+      const body = { action: 'discover-agents' }
+      if (Array.isArray(environmentIds)) {
+        const list = []
+        environmentIds.forEach(function (environmentId) {
+          if (typeof environmentId !== 'string') return
+          const value = environmentId.trim()
+          if (value && list.indexOf(value) === -1) list.push(value)
+        })
+        if (list.length > 0) body.environmentIds = list
+      }
+      return requestJson(API_ACTION, { method: 'POST', body: body })
+    }
+
+    async function saveEnvironment(environment, originalId) {
+      const payload = { action: 'save-environment', environment: environment }
+      if (typeof originalId === 'string' && originalId) payload.originalId = originalId
+      return requestJson(API_ACTION, { method: 'POST', body: payload })
+    }
+
+    async function deleteEnvironment(environmentId) {
+      return requestJson(API_ACTION, { method: 'POST', body: { action: 'delete-environment', environmentId: environmentId } })
     }
 
     function actionsForStatus(status) {
@@ -1082,6 +1308,193 @@ window.__ModuleLoader__.load({
       return typeof assignee.id === 'string' ? assignee.id.trim() : ''
     }
 
+    function executionActorForAgent(agent) {
+      if (!isObject(agent)) return { id: '', name: '' }
+      const id = typeof agent.id === 'string' ? agent.id.trim() : ''
+      const name = typeof agent.name === 'string' && agent.name.trim() ? agent.name.trim() : id
+      return { id: id ? 'agent:' + id : '', name: name }
+    }
+
+    function agentCanClaimTask(agent, task) {
+      if (!isObject(agent) || !isObject(task)) return false
+      const assignee = isObject(task.assignee) ? task.assignee : { kind: 'unassigned' }
+      if (assignee.kind === 'unassigned') return true
+      if (assignee.kind === 'human') return false
+      if (assignee.kind !== 'agent' && assignee.kind !== 'session') return false
+      const actor = executionActorForAgent(agent)
+      const idMatch = typeof assignee.id === 'string' && assignee.id === actor.id
+      const nameMatch = typeof assignee.name === 'string' && assignee.name === actor.name
+      return idMatch || nameMatch
+    }
+
+    function eligibleAgentsForTask(agents, task) {
+      const list = Array.isArray(agents) ? agents.filter(function (agent) { return isObject(agent) && typeof agent.id === 'string' && agent.id }) : []
+      if (!isObject(task)) return list
+      return list.filter(function (agent) { return agentCanClaimTask(agent, task) })
+    }
+
+    function taskAgentSelection(taskAgents, taskId) {
+      if (!isObject(taskAgents) || typeof taskId !== 'string' || !taskId) return {}
+      const selection = taskAgents[taskId]
+      return isObject(selection) ? selection : {}
+    }
+
+    function selectedReviewAgentIds(agents, selection) {
+      const list = Array.isArray(agents) ? agents.filter(function (agent) { return isObject(agent) && typeof agent.id === 'string' && agent.id }) : []
+      if (isObject(selection) && Array.isArray(selection.reviewAgentIds)) {
+        const wanted = {}
+        selection.reviewAgentIds.forEach(function (id) { if (typeof id === 'string') wanted[id] = true })
+        return list.filter(function (agent) { return wanted[agent.id] === true }).map(function (agent) { return agent.id })
+      }
+      return list.map(function (agent) { return agent.id })
+    }
+
+    function defaultExecutionAgentId(eligibleAgents, selection) {
+      const list = Array.isArray(eligibleAgents) ? eligibleAgents : []
+      const saved = isObject(selection) && typeof selection.executeAgentId === 'string' ? selection.executeAgentId : ''
+      if (saved && list.some(function (agent) { return agent && agent.id === saved })) return saved
+      return list.length > 0 && list[0] && typeof list[0].id === 'string' ? list[0].id : ''
+    }
+
+    function reviewSelectionPatch(agents, orderedIds) {
+      const ids = Array.isArray(orderedIds) ? orderedIds.slice() : []
+      const total = Array.isArray(agents) ? agents.length : 0
+      return ids.length === total ? { reviewAgentIds: null } : { reviewAgentIds: ids }
+    }
+
+    function reviewAgentIdsForRun(selection, displayedIds) {
+      if (isObject(selection) && Array.isArray(selection.reviewAgentIds)) {
+        return Array.isArray(displayedIds) ? displayedIds.slice() : []
+      }
+      return undefined
+    }
+
+    const AGENT_PRESETS = {
+      claude: { command: 'claude', args: ['-p'] },
+      codex: { command: 'codex', args: ['exec', '--skip-git-repo-check', '-'] },
+      pi: { command: 'pi', args: ['-p', '--no-session'] },
+      kimi: { command: '/bin/sh', args: ['-c', 'exec kimi -p "$(cat)" --output-format text'] },
+    }
+
+    function commandBase(value) {
+      const text = String(value || '')
+      const index = Math.max(text.lastIndexOf('/'), text.lastIndexOf('\\'))
+      return index === -1 ? text : text.slice(index + 1)
+    }
+
+    function agentInvocationForPreset(preset) {
+      const entry = AGENT_PRESETS[preset]
+      return entry ? { command: entry.command, args: entry.args.slice() } : { command: '', args: [] }
+    }
+
+    function agentPresetFor(agent) {
+      if (!isObject(agent)) return 'custom'
+      const command = typeof agent.command === 'string' ? agent.command.trim() : ''
+      const args = Array.isArray(agent.args) ? agent.args : []
+      const base = commandBase(command)
+      const keys = ['claude', 'codex', 'pi']
+      for (let index = 0; index < keys.length; index += 1) {
+        const preset = keys[index]
+        const invocation = AGENT_PRESETS[preset]
+        if (base === commandBase(invocation.command) && args.length === invocation.args.length && args.every(function (value, i) { return value === invocation.args[i] })) return preset
+      }
+      if ((base === 'sh' || base === 'bash') && args.length === 2 && args[0] === '-c' && typeof args[1] === 'string' && args[1].includes('kimi') && args[1].includes(' -p ') && args[1].includes('--output-format')) return 'kimi'
+      return 'custom'
+    }
+
+    function agentSummary(agent) {
+      if (!isObject(agent)) return ''
+      const kind = agent.kind === 'remote' ? 'remote' : 'local'
+      const parts = []
+      if (kind === 'remote') {
+        const user = agent.user ? String(agent.user) + '@' : ''
+        const port = agent.port ? ':' + String(agent.port) : ''
+        parts.push('ssh ' + user + String(agent.host || '') + port)
+      }
+      if (agent.cwd) parts.push('cwd ' + String(agent.cwd))
+      let invocation = String(agent.command || '')
+      if (Array.isArray(agent.args) && agent.args.length > 0) invocation += ' ' + agent.args.join(' ')
+      if (invocation.length > 80) invocation = invocation.slice(0, 77) + '…'
+      if (invocation) parts.push(invocation)
+      return parts.join(' · ')
+    }
+
+    function environmentList(environments) {
+      if (!Array.isArray(environments)) return []
+      const list = environments.filter(function (entry) { return isObject(entry) && typeof entry.id === 'string' && entry.id })
+      if (!list.some(function (entry) { return entry.id === 'local' })) {
+        list.unshift({ id: 'local', name: 'Local', kind: 'local' })
+      }
+      return list
+    }
+
+    function environmentById(environments, id) {
+      const list = environmentList(environments)
+      for (let index = 0; index < list.length; index += 1) {
+        if (list[index].id === id) return list[index]
+      }
+      return null
+    }
+
+    function environmentSummary(environment, t) {
+      if (!isObject(environment)) return ''
+      if (environment.kind !== 'remote') return t ? t('environments.localMachine') : 'This machine'
+      const user = environment.user ? String(environment.user) + '@' : ''
+      const port = environment.port ? ':' + String(environment.port) : ''
+      return 'ssh ' + user + String(environment.host || '') + port
+    }
+
+    function agentEnvironmentId(agent, environments) {
+      if (!isObject(agent)) return 'local'
+      const list = environmentList(environments)
+      if (typeof agent.environmentId === 'string' && list.some(function (entry) { return entry.id === agent.environmentId })) return agent.environmentId
+      if (agent.kind === 'remote') {
+        const match = list.find(function (entry) {
+          return entry.kind === 'remote' && entry.host === agent.host && (entry.user || '') === (agent.user || '') && (entry.port || 0) === (agent.port || 0)
+        })
+        if (match) return match.id
+      }
+      return 'local'
+    }
+
+    function agentEnvironment(agent, environments) {
+      const id = agentEnvironmentId(agent, environments)
+      return environmentById(environments, id) || { id: 'local', name: 'Local', kind: 'local' }
+    }
+
+    function agentEnvironmentName(agent, environments, t) {
+      const environment = agentEnvironment(agent, environments)
+      if (typeof environment.name === 'string' && environment.name) return environment.name
+      return environment.kind === 'remote' ? String(environment.host || 'Remote') : (t ? t('review.kind.local') : 'Local')
+    }
+
+    function agentSelectionLabel(agent, environments, t) {
+      if (!isObject(agent)) return ''
+      const name = String(agent.name || agent.id || '')
+      const environmentName = agentEnvironmentName(agent, environments, t)
+      return name + ' · ' + environmentName
+    }
+
+    function buildEnvironmentDiscovery(environments, scans) {
+      const list = environmentList(environments)
+      const byId = {}
+      ;(Array.isArray(scans) ? scans : []).forEach(function (scan) {
+        if (isObject(scan) && typeof scan.environmentId === 'string') byId[scan.environmentId] = scan
+      })
+      const orderedScans = list.map(function (environment) { return byId[environment.id] }).filter(Boolean)
+      const local = []
+      const remote = []
+      orderedScans.forEach(function (scan) {
+        const agents = Array.isArray(scan.agents) ? scan.agents : []
+        if (scan.kind === 'local') {
+          agents.forEach(function (entry) { local.push(entry) })
+        } else {
+          remote.push({ host: scan.host, agents: agents, error: scan.error || null, environmentId: scan.environmentId, environmentName: scan.environmentName })
+        }
+      })
+      return { local: local, remote: remote, environmentScans: orderedScans }
+    }
+
     function primaryActionForStatus(status, assignee) {
       const kind = normalizeAssigneeKind(assignee)
       if (status === 'open') {
@@ -1094,7 +1507,7 @@ window.__ModuleLoader__.load({
       return null
     }
 
-    function actionGroupsForTask(task) {
+    function actionGroupsForTask(task, options) {
       const status = task && typeof task.status === 'string' ? task.status : ''
       const assignee = task && task.assignee
       const kind = normalizeAssigneeKind(assignee)
@@ -1103,7 +1516,7 @@ window.__ModuleLoader__.load({
       let secondary = []
       let overflow = []
       if (status === 'open') {
-        if (kind !== 'human') secondary = ['run-session']
+        if (kind !== 'human') secondary = options && options.hasAgents ? ['run-agent', 'run-session'] : ['run-session']
         overflow = ['edit', 'assign', 'cancel']
       } else if (status === 'review') {
         secondary = ['reject']
@@ -1418,102 +1831,276 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function ReviewersSheet(props) {
+    function AgentsSettingsPage(props) {
       const t = typeof props.t === 'function' ? props.t : defaultT
-      const reviewers = Array.isArray(props.reviewers) ? props.reviewers : []
+      const tRef = React.useRef(t)
+      tRef.current = t
+      const mountedRef = React.useRef(true)
+      const [agents, setAgents] = React.useState([])
+      const [environments, setEnvironments] = React.useState([])
+      const [loading, setLoading] = React.useState(true)
+      const [loadError, setLoadError] = React.useState('')
+      const [busy, setBusy] = React.useState('')
+      const [notice, setNotice] = React.useState('')
       const [editingId, setEditingId] = React.useState(null)
       const [idValue, setIdValue] = React.useState('')
       const [nameValue, setNameValue] = React.useState('')
-      const [kindValue, setKindValue] = React.useState('local')
+      const [environmentValue, setEnvironmentValue] = React.useState('local')
+      const [presetValue, setPresetValue] = React.useState('claude')
+      const [advancedOpen, setAdvancedOpen] = React.useState(false)
       const [commandValue, setCommandValue] = React.useState('')
       const [argsValue, setArgsValue] = React.useState('')
       const [cwdValue, setCwdValue] = React.useState('')
-      const [hostValue, setHostValue] = React.useState('')
-      const [userValue, setUserValue] = React.useState('')
-      const [portValue, setPortValue] = React.useState('')
       const [timeoutValue, setTimeoutValue] = React.useState('')
       const [localError, setLocalError] = React.useState('')
       const [deletingId, setDeletingId] = React.useState('')
-      const busy = props.busy === 'save-reviewer' || props.busy === 'delete-reviewer'
+      const [editingEnvId, setEditingEnvId] = React.useState(null)
+      const [envIdValue, setEnvIdValue] = React.useState('')
+      const [envNameValue, setEnvNameValue] = React.useState('')
+      const [envHostValue, setEnvHostValue] = React.useState('')
+      const [envUserValue, setEnvUserValue] = React.useState('')
+      const [envPortValue, setEnvPortValue] = React.useState('')
+      const [envError, setEnvError] = React.useState('')
+      const [deletingEnvId, setDeletingEnvId] = React.useState('')
+      const [discovery, setDiscovery] = React.useState({ local: [], remote: [], environmentScans: [] })
+      const [scanningIds, setScanningIds] = React.useState([])
+      const [discoveryError, setDiscoveryError] = React.useState('')
+      const busyAny = busy !== ''
       const editingExisting = editingId !== null && editingId !== ''
-      const errorText = localError || props.error || ''
-      const titleId = 'dsh-work-reviewers-title'
+      const editingEnvExisting = editingEnvId !== null && editingEnvId !== ''
+      const scanAllBusy = scanningIds.length > 0
+      const errorText = localError || envError || loadError || ''
 
-      function startEdit(reviewer) {
-        const source = isObject(reviewer) ? reviewer : {}
-        setEditingId(source.id ? String(source.id) : '')
-        setIdValue(source.id ? String(source.id) : '')
-        setNameValue(source.name ? String(source.name) : '')
-        setKindValue(source.kind === 'remote' ? 'remote' : 'local')
-        setCommandValue(source.command ? String(source.command) : '')
-        setArgsValue(Array.isArray(source.args) ? source.args.join('\n') : '')
-        setCwdValue(source.cwd ? String(source.cwd) : '')
-        setHostValue(source.host ? String(source.host) : '')
-        setUserValue(source.user ? String(source.user) : '')
-        setPortValue(source.port !== undefined && source.port !== null ? String(source.port) : '')
-        setTimeoutValue(source.timeoutSeconds !== undefined && source.timeoutSeconds !== null ? String(source.timeoutSeconds) : '')
+      const loadWorkspace = React.useCallback(function (options) {
+        const initial = !(options && options.silent)
+        if (initial) setLoading(true)
+        setLoadError('')
+        return loadState().then(function (state) {
+          const list = state && Array.isArray(state.agents) ? state.agents : []
+          const envs = state && Array.isArray(state.environments) ? state.environments : []
+          if (mountedRef.current) {
+            setAgents(list)
+            setEnvironments(envs)
+          }
+          return { agents: list, environments: environmentList(envs) }
+        }).catch(function (error) {
+          if (mountedRef.current) setLoadError(errorMessage(error) || tRef.current('error.unknown'))
+        }).then(function (data) {
+          if (mountedRef.current && initial) setLoading(false)
+          return data
+        })
+      }, [])
+
+      function runDiscovery(environmentListInput, onlyIds) {
+        const envs = environmentList(environmentListInput)
+        const ids = Array.isArray(onlyIds)
+          ? onlyIds.filter(function (id) { return typeof id === 'string' && id.trim().length > 0 }).map(function (id) { return id.trim() })
+          : []
+        if (!mountedRef.current || envs.length === 0) return Promise.resolve()
+        const targets = ids.length > 0 ? ids : envs.map(function (environment) { return environment.id })
+        setScanningIds(targets)
+        setDiscoveryError('')
+        return discoverAgents(ids.length > 0 ? ids : undefined).then(function (data) {
+          if (!mountedRef.current) return
+          const value = data && isObject(data.discovery) ? data.discovery : null
+          const incoming = value && Array.isArray(value.environmentScans) ? value.environmentScans : []
+          setDiscovery(function (previous) {
+            const scans = ids.length > 0 ? (previous.environmentScans || []).concat(incoming) : incoming
+            return buildEnvironmentDiscovery(envs, scans)
+          })
+        }).catch(function (error) {
+          if (mountedRef.current) setDiscoveryError(errorMessage(error) || tRef.current('error.unknown'))
+        }).then(function () {
+          if (mountedRef.current) setScanningIds([])
+        })
+      }
+
+      React.useEffect(function () {
+        mountedRef.current = true
+        loadWorkspace({ silent: false }).then(function (data) {
+          if (data) return runDiscovery(data.environments, [])
+          return undefined
+        })
+        return function () { mountedRef.current = false }
+      }, [loadWorkspace])
+
+      function startEdit(agent) {
+        const source = isObject(agent) ? agent : null
+        const preset = source ? agentPresetFor(source) : 'claude'
+        const invocation = source && preset === 'custom'
+          ? { command: source.command ? String(source.command) : '', args: Array.isArray(source.args) ? source.args : [] }
+          : agentInvocationForPreset(preset)
+        setEditingId(source && source.id ? String(source.id) : '')
+        setIdValue(source && source.id ? String(source.id) : '')
+        setNameValue(source && source.name ? String(source.name) : '')
+        setEnvironmentValue(source ? agentEnvironmentId(source, environments) : (environments[0] && environments[0].id) || 'local')
+        setPresetValue(preset)
+        setCommandValue(invocation.command)
+        setArgsValue(invocation.args.join('\n'))
+        setCwdValue(source && source.cwd ? String(source.cwd) : '')
+        setTimeoutValue(source && source.timeoutSeconds !== undefined && source.timeoutSeconds !== null ? String(source.timeoutSeconds) : '')
+        setAdvancedOpen(preset === 'custom')
+        setEditingEnvId(null)
+        setEnvError('')
         setLocalError('')
+        setNotice('')
         setDeletingId('')
-        if (typeof props.onDismissError === 'function') props.onDismissError()
+        setDeletingEnvId('')
       }
 
       function cancelEdit() {
-        if (busy) return
+        if (busyAny) return
         setEditingId(null)
+        setLocalError('')
+        setAdvancedOpen(false)
+      }
+
+      function startEnvEdit(environment) {
+        if (busyAny) return
+        const source = isObject(environment) ? environment : null
+        if (source && source.kind === 'local') return
+        setEditingId(null)
+        setLocalError('')
+        setEnvError('')
+        setNotice('')
+        setDeletingId('')
+        setDeletingEnvId('')
+        setEditingEnvId(source && source.id ? String(source.id) : '')
+        setEnvIdValue(source && source.id ? String(source.id) : '')
+        setEnvNameValue(source && source.name ? String(source.name) : '')
+        setEnvHostValue(source && source.host ? String(source.host) : '')
+        setEnvUserValue(source && source.user ? String(source.user) : '')
+        setEnvPortValue(source && source.port !== undefined && source.port !== null ? String(source.port) : '')
+      }
+
+      function cancelEnvEdit() {
+        if (busyAny) return
+        setEditingEnvId(null)
+        setEnvError('')
+      }
+
+      function handleEnvSubmit(event) {
+        event.preventDefault()
+        if (busyAny) return
+        const id = envIdValue.trim()
+        const host = envHostValue.trim()
+        if (!id) { setEnvError(t('environments.idRequired')); return }
+        if (!host) { setEnvError(t('environments.hostRequired')); return }
+        const environment = { id: id, name: envNameValue.trim() || id, kind: 'remote', host: host }
+        if (envUserValue.trim()) environment.user = envUserValue.trim()
+        if (envPortValue.trim()) {
+          const port = Number(envPortValue.trim())
+          if (!Number.isInteger(port) || port < 1 || port > 65535) { setEnvError(t('environments.portInvalid')); return }
+          environment.port = port
+          }
+        setEnvError('')
+        setNotice('')
+        setBusy('save-environment')
+        Promise.resolve(saveEnvironment(environment, editingEnvExisting ? editingEnvId : undefined)).then(function () {
+          if (!mountedRef.current) return undefined
+          setNotice(tRef.current('environments.saved'))
+          setEditingEnvId(null)
+          setDeletingEnvId('')
+          return loadWorkspace({ silent: true }).then(function (data) {
+            if (data) return runDiscovery(data.environments, [environment.id])
+            return undefined
+          })
+        }).catch(function (error) {
+          if (mountedRef.current) setEnvError(errorMessage(error) || tRef.current('error.unknown'))
+        }).then(function () {
+          if (mountedRef.current) setBusy('')
+        })
+      }
+
+      function handleEnvDelete(environmentId) {
+        if (busyAny) return
+        setEnvError('')
+        setNotice('')
+        setBusy('delete-environment')
+        Promise.resolve(deleteEnvironment(environmentId)).then(function () {
+          if (!mountedRef.current) return undefined
+          setNotice(tRef.current('environments.deleted'))
+          setDeletingEnvId('')
+          return loadWorkspace({ silent: true }).then(function (data) {
+            if (!data) return undefined
+            setDiscovery(function (previous) {
+              const scans = (previous.environmentScans || []).filter(function (scan) { return scan.environmentId !== environmentId })
+              return buildEnvironmentDiscovery(data.environments, scans)
+            })
+            return undefined
+          })
+        }).catch(function (error) {
+          if (mountedRef.current) setEnvError(errorMessage(error) || tRef.current('error.unknown'))
+        }).then(function () {
+          if (mountedRef.current) setBusy('')
+        })
+      }
+
+      function scanEnvironment(environmentId) {
+        if (busyAny || scanAllBusy) return
+        setDiscoveryError('')
+        runDiscovery(environments, [environmentId])
+      }
+
+      function handlePresetChange(event) {
+        const next = ['claude', 'codex', 'pi', 'kimi'].indexOf(event.target.value) !== -1 ? event.target.value : 'custom'
+        setPresetValue(next)
+        if (next === 'custom') {
+          setAdvancedOpen(true)
+        } else {
+          const invocation = agentInvocationForPreset(next)
+          setCommandValue(invocation.command)
+          setArgsValue(invocation.args.join('\n'))
+        }
         setLocalError('')
       }
 
       function handleSubmit(event) {
         event.preventDefault()
-        if (busy) return
+        if (busyAny) return
         const id = idValue.trim()
         const command = commandValue.trim()
-        if (!id) { setLocalError(t('reviewers.idRequired')); return }
-        if (!command) { setLocalError(t('reviewers.commandRequired')); return }
-        const reviewer = { id: id, kind: kindValue === 'remote' ? 'remote' : 'local', command: command }
-        if (nameValue.trim()) reviewer.name = nameValue.trim()
+        if (!id) { setLocalError(t('agents.idRequired')); return }
+        if (!command) { setLocalError(t('agents.commandRequired')); setAdvancedOpen(true); return }
+        if (!environmentValue || !environments.some(function (entry) { return entry.id === environmentValue })) { setLocalError(t('agents.environmentRequired')); return }
+        const agent = { id: id, environmentId: environmentValue, command: command }
+        if (nameValue.trim()) agent.name = nameValue.trim()
         const args = argsValue.split('\n').map(function (line) { return line.trim() }).filter(function (line) { return line.length > 0 })
-        if (args.length > 0) reviewer.args = args
-        if (cwdValue.trim()) reviewer.cwd = cwdValue.trim()
-        if (reviewer.kind === 'remote') {
-          if (hostValue.trim()) reviewer.host = hostValue.trim()
-          if (userValue.trim()) reviewer.user = userValue.trim()
-          if (portValue.trim()) reviewer.port = Number(portValue.trim())
-        }
-        if (timeoutValue.trim()) reviewer.timeoutSeconds = Number(timeoutValue.trim())
+        if (args.length > 0) agent.args = args
+        if (cwdValue.trim()) agent.cwd = cwdValue.trim()
+        if (timeoutValue.trim()) agent.timeoutSeconds = Number(timeoutValue.trim())
         setLocalError('')
-        Promise.resolve(props.onSave(reviewer, editingExisting ? editingId : undefined)).then(function (outcome) {
-          if (outcome && outcome.ok) {
-            setEditingId(null)
-            setDeletingId('')
-          } else if (outcome && outcome.error) {
-            setLocalError(outcome.error)
-          }
+        setNotice('')
+        setBusy('save-agent')
+        Promise.resolve(saveAgent(agent, editingExisting ? editingId : undefined)).then(function () {
+          if (!mountedRef.current) return undefined
+          setNotice(tRef.current('agents.saved'))
+          setEditingId(null)
+          setDeletingId('')
+          setAdvancedOpen(false)
+          return loadWorkspace({ silent: true }).then(function () { return undefined })
+        }).catch(function (error) {
+          if (mountedRef.current) setLocalError(errorMessage(error) || tRef.current('error.unknown'))
+        }).then(function () {
+          if (mountedRef.current) setBusy('')
         })
       }
 
-      function handleDelete(reviewerId) {
-        if (busy) return
+      function handleDelete(agentId) {
+        if (busyAny) return
         setLocalError('')
-        Promise.resolve(props.onDelete(reviewerId)).then(function (outcome) {
-          if (outcome && outcome.ok) {
-            setDeletingId('')
-          } else if (outcome && outcome.error) {
-            setLocalError(outcome.error)
-          }
+        setNotice('')
+        setBusy('delete-agent')
+        Promise.resolve(deleteAgent(agentId)).then(function () {
+          if (!mountedRef.current) return undefined
+          setNotice(tRef.current('agents.deleted'))
+          setDeletingId('')
+          return loadWorkspace({ silent: true }).then(function () { return undefined })
+        }).catch(function (error) {
+          if (mountedRef.current) setLocalError(errorMessage(error) || tRef.current('error.unknown'))
+        }).then(function () {
+          if (mountedRef.current) setBusy('')
         })
-      }
-
-      function handleKeyDown(event) {
-        if (!event || event.key !== 'Escape' || busy) return
-        if (typeof event.preventDefault === 'function') event.preventDefault()
-        if (editingId !== null) cancelEdit()
-        else if (typeof props.onClose === 'function') props.onClose()
-      }
-
-      function closeIfAllowed() {
-        if (busy) return
-        if (typeof props.onClose === 'function') props.onClose()
       }
 
       function field(id, label, control, hint) {
@@ -1524,138 +2111,322 @@ window.__ModuleLoader__.load({
         )
       }
 
+      function discoveredAlreadyConfigured(entry) {
+        if (!isObject(entry)) return false
+        const environmentId = typeof entry.environmentId === 'string' && entry.environmentId
+          ? entry.environmentId
+          : (entry.kind === 'local' ? 'local' : (function () {
+              const match = environmentList(environments).find(function (env) { return env.kind === 'remote' && env.host === entry.host })
+              return match ? match.id : 'local'
+            })())
+        return agents.some(function (agent) {
+          if (!isObject(agent)) return false
+          if (agentEnvironmentId(agent, environments) !== environmentId) return false
+          return agentPresetFor(agent) === entry.preset
+        })
+      }
+
+      function handleAddDiscovered(entry) {
+        if (busyAny || scanAllBusy || !isObject(entry)) return
+        if (discoveredAlreadyConfigured(entry)) return
+        const existingIds = agents.map(function (agent) { return agent && agent.id ? String(agent.id) : '' })
+        let id = typeof entry.suggestedId === 'string' && entry.suggestedId ? entry.suggestedId : ('agent-' + String(entry.preset || 'custom'))
+        const baseId = id
+        let suffix = 2
+        while (existingIds.indexOf(id) !== -1) {
+          id = baseId + '-' + suffix
+          suffix += 1
+        }
+        let environmentId = typeof entry.environmentId === 'string' ? entry.environmentId : ''
+        if (!environmentId || !environments.some(function (env) { return env.id === environmentId })) {
+          const match = environments.find(function (env) { return entry.kind === 'local' ? env.kind === 'local' : (env.kind === 'remote' && env.host === entry.host) })
+          environmentId = match ? match.id : 'local'
+        }
+        const agent = {
+          id: id,
+          name: typeof entry.suggestedName === 'string' && entry.suggestedName ? entry.suggestedName : (entry.label || id),
+          environmentId: environmentId,
+          command: String(entry.command || ''),
+        }
+        if (Array.isArray(entry.args) && entry.args.length > 0) agent.args = entry.args.slice()
+        setLocalError('')
+        setNotice('')
+        setDiscoveryError('')
+        setBusy('save-agent')
+        Promise.resolve(saveAgent(agent)).then(function () {
+          if (!mountedRef.current) return undefined
+          setNotice(tRef.current('agents.saved'))
+          return loadWorkspace({ silent: true }).then(function () { return undefined })
+        }).catch(function (error) {
+          if (mountedRef.current) setLocalError(errorMessage(error) || tRef.current('error.unknown'))
+        }).then(function () {
+          if (mountedRef.current) setBusy('')
+        })
+      }
+
       function alertNode() {
         if (!errorText) return null
         return h('div', { className: 'dw-alert', role: 'alert' },
           h('span', { className: 'dw-alert-text' }, errorText),
-          h('button', { type: 'button', className: 'dw-button dw-button--quiet dw-button--small', onClick: function () { setLocalError(''); if (typeof props.onDismissError === 'function') props.onDismissError() } }, t('dismiss'))
+          h('span', { className: 'dw-alert-actions' },
+            loadError ? h('button', { type: 'button', className: 'dw-button dw-button--small', disabled: busyAny, onClick: function () {
+              loadWorkspace({ silent: false }).then(function (data) { if (data) return runDiscovery(data.environments, []) })
+            } }, t('retry')) : null,
+            h('button', { type: 'button', className: 'dw-button dw-button--quiet dw-button--small', onClick: function () { setLocalError(''); setEnvError(''); setLoadError('') } }, t('dismiss'))
+          )
         )
       }
 
-      function reviewerSummary(reviewer) {
-        const kind = reviewer && reviewer.kind === 'remote' ? 'remote' : 'local'
-        const args = reviewer && Array.isArray(reviewer.args) && reviewer.args.length > 0 ? ' ' + reviewer.args.join(' ') : ''
-        if (kind === 'remote') {
-          const user = reviewer && reviewer.user ? reviewer.user + '@' : ''
-          const port = reviewer && reviewer.port ? ':' + String(reviewer.port) : ''
-          return 'ssh ' + user + (reviewer && reviewer.host ? String(reviewer.host) : '') + port + ' ' + (reviewer && reviewer.command ? String(reviewer.command) : '') + args
-        }
-        return (reviewer && reviewer.command ? String(reviewer.command) : '') + args
+      function noticeNode() {
+        if (!notice) return null
+        return h('p', { className: 'dw-notice', role: 'status' }, notice)
       }
 
-      let content
-      if (editingId !== null) {
-        content = h('form', { className: 'dw-sheet-form', onSubmit: handleSubmit, noValidate: true },
-          h('div', { className: 'dw-sheet-head' },
-            h('h2', { id: titleId, className: 'dw-sheet-title' }, editingExisting ? t('reviewers.edit') : t('reviewers.add'))
-          ),
-          h('div', { className: 'dw-sheet-body' },
-            alertNode(),
-            field('dsh-work-reviewer-id', t('reviewers.idLabel'),
-              h('input', { id: 'dsh-work-reviewer-id', className: 'dw-input dw-mono', type: 'text', value: idValue, disabled: busy || editingExisting, onChange: function (event) { setIdValue(event.target.value) } }),
-              t('reviewers.idHint')
-            ),
-            field('dsh-work-reviewer-name', t('reviewers.nameLabel'),
-              h('input', { id: 'dsh-work-reviewer-name', className: 'dw-input', type: 'text', value: nameValue, disabled: busy, onChange: function (event) { setNameValue(event.target.value) } })
-            ),
-            field('dsh-work-reviewer-kind', t('reviewers.kindLabel'),
-              h('select', { id: 'dsh-work-reviewer-kind', className: 'dw-select', value: kindValue, disabled: busy, onChange: function (event) { setKindValue(event.target.value) } },
-                h('option', { value: 'local' }, t('review.kind.local')),
-                h('option', { value: 'remote' }, t('review.kind.remote'))
-              )
-            ),
-            field('dsh-work-reviewer-command', t('reviewers.commandLabel'),
-              h('input', { id: 'dsh-work-reviewer-command', className: 'dw-input dw-mono', type: 'text', value: commandValue, disabled: busy, onChange: function (event) { setCommandValue(event.target.value) } }),
-              t('reviewers.commandHint')
-            ),
-            field('dsh-work-reviewer-args', t('reviewers.argsLabel'),
-              h('textarea', { id: 'dsh-work-reviewer-args', className: 'dw-textarea dw-mono', rows: 3, value: argsValue, disabled: busy, onChange: function (event) { setArgsValue(event.target.value) } })
-            ),
-            field('dsh-work-reviewer-cwd', t('reviewers.cwdLabel'),
-              h('input', { id: 'dsh-work-reviewer-cwd', className: 'dw-input dw-mono', type: 'text', value: cwdValue, disabled: busy, onChange: function (event) { setCwdValue(event.target.value) } })
-            ),
-            kindValue === 'remote' ? field('dsh-work-reviewer-host', t('reviewers.hostLabel'),
-              h('input', { id: 'dsh-work-reviewer-host', className: 'dw-input dw-mono', type: 'text', value: hostValue, disabled: busy, onChange: function (event) { setHostValue(event.target.value) } })
-            ) : null,
-            kindValue === 'remote' ? h('div', { className: 'dw-form-grid' },
-              field('dsh-work-reviewer-user', t('reviewers.userLabel'),
-                h('input', { id: 'dsh-work-reviewer-user', className: 'dw-input dw-mono', type: 'text', value: userValue, disabled: busy, onChange: function (event) { setUserValue(event.target.value) } })
-              ),
-              field('dsh-work-reviewer-port', t('reviewers.portLabel'),
-                h('input', { id: 'dsh-work-reviewer-port', className: 'dw-input', type: 'text', inputMode: 'numeric', value: portValue, disabled: busy, onChange: function (event) { setPortValue(event.target.value) } })
-              )
-            ) : null,
-            field('dsh-work-reviewer-timeout', t('reviewers.timeoutLabel'),
-              h('input', { id: 'dsh-work-reviewer-timeout', className: 'dw-input', type: 'text', inputMode: 'decimal', value: timeoutValue, disabled: busy, onChange: function (event) { setTimeoutValue(event.target.value) } })
+      function discoveryRow(entry, index) {
+        const configured = discoveredAlreadyConfigured(entry)
+        const key = (entry && entry.environmentId ? entry.environmentId : (entry && entry.kind) || 'env') + ':' + (entry && entry.preset ? entry.preset : index)
+        return h('li', { key: key, className: 'dw-agent-row' },
+          h('div', { className: 'dw-agent-main' },
+            h('div', { className: 'dw-agent-title' },
+              h('span', { className: 'dw-agent-name' }, String(entry && (entry.suggestedName || entry.label) ? (entry.suggestedName || entry.label) : '')),
+              h('span', { className: 'dw-agent-env' }, agentEnvironmentName(entry, environments, t)),
+              h('span', { className: 'dw-agent-id dw-mono' }, String(entry && entry.path ? entry.path : (entry && entry.command ? entry.command : '')))
             )
           ),
-          h('div', { className: 'dw-sheet-foot' },
-            h('button', { type: 'button', className: 'dw-button', disabled: busy, onClick: cancelEdit }, t('reviewers.cancel')),
-            h('button', { type: 'submit', className: 'dw-button dw-button--primary', disabled: busy, 'aria-busy': props.busy === 'save-reviewer' ? 'true' : undefined }, busy ? t('reviewers.saving') : t('reviewers.save'))
+          h('div', { className: 'dw-agent-actions' },
+            h('button', { type: 'button', className: 'dw-button dw-button--small' + (configured ? '' : ' dw-button--primary'), disabled: busyAny || scanAllBusy || configured, onClick: function () { handleAddDiscovered(entry) } }, configured ? t('agents.added') : t('agents.addDiscovered'))
+          )
+        )
+      }
+
+      const envByScanId = {}
+      ;(discovery && Array.isArray(discovery.environmentScans) ? discovery.environmentScans : []).forEach(function (scan) {
+        if (isObject(scan) && typeof scan.environmentId === 'string') envByScanId[scan.environmentId] = scan
+      })
+      const discoveryNode = h('div', { className: 'dw-settings-discovery' },
+        h('div', { className: 'dw-settings-head' },
+          h('h3', { className: 'dw-settings-subtitle' }, t('agents.availableTitle')),
+          h('p', { className: 'dw-settings-intro' }, t('agents.availableHint'))
+        ),
+        discoveryError ? h('div', { className: 'dw-alert', role: 'alert' },
+          h('span', { className: 'dw-alert-text' }, discoveryError),
+          h('button', { type: 'button', className: 'dw-button dw-button--quiet dw-button--small', onClick: function () { setDiscoveryError('') } }, t('dismiss'))
+        ) : null,
+        ...environmentList(environments).map(function (environment) {
+          const scan = envByScanId[environment.id]
+          const entries = scan && Array.isArray(scan.agents) ? scan.agents : []
+          const scanning = scanningIds.indexOf(environment.id) !== -1
+          const target = environmentSummary(environment, t)
+          return h('div', { key: environment.id, className: 'dw-settings-subgroup' },
+            h('div', { className: 'dw-discovery-group-head' },
+              h('h4', { className: 'dw-result-label' }, String(environment.name || environment.id)),
+              h('span', { className: 'dw-env-target' }, target)
+            ),
+            scanning
+              ? h('p', { className: 'dw-muted' }, t('agents.scanning'))
+              : (scan && scan.error
+                ? h('p', { className: 'dw-error-note' }, String(scan.error))
+                : (scan
+                  ? (entries.length === 0
+                    ? h('p', { className: 'dw-muted' }, t('agents.availableNone'))
+                    : h('ul', { className: 'dw-agent-list' }, ...entries.map(discoveryRow)))
+                  : h('p', { className: 'dw-muted' }, t('agents.scanning'))))
+          )
+        })
+      )
+
+      let content
+      if (editingEnvId !== null) {
+        content = h('form', { className: 'dw-settings-form', onSubmit: handleEnvSubmit, noValidate: true },
+          h('div', { className: 'dw-settings-head' },
+            h('h2', { className: 'dw-settings-title' }, editingEnvExisting ? t('environments.edit') : t('environments.add')),
+            h('p', { className: 'dw-settings-intro' }, t('environments.hint'))
+          ),
+          alertNode(),
+          field('dsh-work-env-id', t('environments.idLabel'),
+            h('input', { id: 'dsh-work-env-id', className: 'dw-input dw-mono', type: 'text', value: envIdValue, disabled: busyAny || editingEnvExisting, autoFocus: !editingEnvExisting, onChange: function (event) { setEnvIdValue(event.target.value) } }),
+            t('environments.idHint')
+          ),
+          field('dsh-work-env-name', t('environments.nameLabel'),
+            h('input', { id: 'dsh-work-env-name', className: 'dw-input', type: 'text', value: envNameValue, disabled: busyAny, autoFocus: editingEnvExisting, onChange: function (event) { setEnvNameValue(event.target.value) } })
+          ),
+          field('dsh-work-env-host', t('environments.hostLabel'),
+            h('input', { id: 'dsh-work-env-host', className: 'dw-input dw-mono', type: 'text', value: envHostValue, disabled: busyAny, placeholder: 'vultr', onChange: function (event) { setEnvHostValue(event.target.value) } }),
+            t('environments.hostHint')
+          ),
+          h('div', { className: 'dw-form-grid' },
+            field('dsh-work-env-user', t('environments.userLabel'),
+              h('input', { id: 'dsh-work-env-user', className: 'dw-input dw-mono', type: 'text', value: envUserValue, disabled: busyAny, onChange: function (event) { setEnvUserValue(event.target.value) } })
+            ),
+            field('dsh-work-env-port', t('environments.portLabel'),
+              h('input', { id: 'dsh-work-env-port', className: 'dw-input', type: 'text', inputMode: 'numeric', value: envPortValue, disabled: busyAny, onChange: function (event) { setEnvPortValue(event.target.value) } })
+            )
+          ),
+          h('div', { className: 'dw-settings-actions' },
+            h('button', { type: 'button', className: 'dw-button', disabled: busyAny, onClick: cancelEnvEdit }, t('agents.cancel')),
+            h('button', { type: 'submit', className: 'dw-button dw-button--primary', disabled: busyAny, 'aria-busy': busy === 'save-environment' ? 'true' : undefined }, busy === 'save-environment' ? t('environments.saving') : t('environments.save'))
+          )
+        )
+      } else if (editingId !== null) {
+        content = h('form', { className: 'dw-settings-form', onSubmit: handleSubmit, noValidate: true },
+          h('div', { className: 'dw-settings-head' },
+            h('h2', { className: 'dw-settings-title' }, editingExisting ? t('agents.edit') : t('agents.add')),
+            h('p', { className: 'dw-settings-intro' }, t('agents.hint'))
+          ),
+          alertNode(),
+          field('dsh-work-agent-id', t('agents.idLabel'),
+            h('input', { id: 'dsh-work-agent-id', className: 'dw-input dw-mono', type: 'text', value: idValue, disabled: busyAny || editingExisting, autoFocus: !editingExisting, onChange: function (event) { setIdValue(event.target.value) } }),
+            t('agents.idHint')
+          ),
+          field('dsh-work-agent-name', t('agents.nameLabel'),
+            h('input', { id: 'dsh-work-agent-name', className: 'dw-input', type: 'text', value: nameValue, disabled: busyAny, autoFocus: editingExisting, onChange: function (event) { setNameValue(event.target.value) } })
+          ),
+          field('dsh-work-agent-environment', t('agents.environmentLabel'),
+            h('select', { id: 'dsh-work-agent-environment', className: 'dw-select', value: environmentValue, disabled: busyAny, onChange: function (event) { setEnvironmentValue(event.target.value) } },
+              ...environmentList(environments).map(function (environment) {
+                return h('option', { key: environment.id, value: environment.id }, String(environment.name || environment.id) + ' · ' + environmentSummary(environment, t))
+              })
+            ),
+            t('agents.environmentHint')
+          ),
+          field('dsh-work-agent-preset', t('agents.presetLabel'),
+            h('select', { id: 'dsh-work-agent-preset', className: 'dw-select', value: presetValue, disabled: busyAny, onChange: handlePresetChange },
+              h('option', { value: 'claude' }, t('agents.preset.claude')),
+              h('option', { value: 'codex' }, t('agents.preset.codex')),
+              h('option', { value: 'pi' }, t('agents.preset.pi')),
+              h('option', { value: 'kimi' }, t('agents.preset.kimi')),
+              h('option', { value: 'custom' }, t('agents.preset.custom'))
+            ),
+            t('agents.presetHint')
+          ),
+          h('details', {
+            className: 'dw-settings-advanced',
+            open: advancedOpen,
+            onToggle: function (event) { setAdvancedOpen(!!(event && event.currentTarget && event.currentTarget.open)) },
+          },
+            h('summary', null, t('agents.advancedOpen')),
+            h('div', { className: 'dw-settings-advanced-body' },
+              h('p', { className: 'dw-hint' }, t('agents.advancedHint')),
+              field('dsh-work-agent-command', t('agents.commandLabel'),
+                h('input', { id: 'dsh-work-agent-command', className: 'dw-input dw-mono', type: 'text', value: commandValue, disabled: busyAny, onChange: function (event) { setCommandValue(event.target.value); if (presetValue !== 'custom') setPresetValue('custom') } }),
+                t('agents.commandHint')
+              ),
+              field('dsh-work-agent-args', t('agents.argsLabel'),
+                h('textarea', { id: 'dsh-work-agent-args', className: 'dw-textarea dw-mono', rows: 3, value: argsValue, disabled: busyAny, onChange: function (event) { setArgsValue(event.target.value); if (presetValue !== 'custom') setPresetValue('custom') } })
+              ),
+              field('dsh-work-agent-cwd', t('agents.cwdLabel'),
+                h('input', { id: 'dsh-work-agent-cwd', className: 'dw-input dw-mono', type: 'text', value: cwdValue, disabled: busyAny, onChange: function (event) { setCwdValue(event.target.value) } }),
+                t('agents.cwdHint')
+              ),
+              field('dsh-work-agent-timeout', t('agents.timeoutLabel'),
+                h('input', { id: 'dsh-work-agent-timeout', className: 'dw-input', type: 'text', inputMode: 'decimal', value: timeoutValue, disabled: busyAny, onChange: function (event) { setTimeoutValue(event.target.value) } }),
+                t('agents.timeoutHint')
+              )
+            )
+          ),
+          h('div', { className: 'dw-settings-actions' },
+            h('button', { type: 'button', className: 'dw-button', disabled: busyAny, onClick: cancelEdit }, t('agents.cancel')),
+            h('button', { type: 'submit', className: 'dw-button dw-button--primary', disabled: busyAny, 'aria-busy': busy === 'save-agent' ? 'true' : undefined }, busy === 'save-agent' ? t('agents.saving') : t('agents.save'))
           )
         )
       } else {
-        const rows = reviewers.map(function (reviewer, index) {
-          const reviewerId = reviewer && reviewer.id ? String(reviewer.id) : 'reviewer-' + index
-          const kind = reviewer && reviewer.kind === 'remote' ? 'remote' : 'local'
-          const confirming = deletingId === reviewerId
-          return h('li', { key: reviewerId, className: 'dw-reviewer-row' },
-            h('div', { className: 'dw-reviewer-main' },
-              h('div', { className: 'dw-reviewer-title' },
-                h('span', { className: 'dw-reviewer-name' }, String(reviewer && (reviewer.name || reviewer.id) ? (reviewer.name || reviewer.id) : '')),
-                h('span', { className: 'dw-reviewer-kind' }, t('review.kind.' + kind)),
-                h('span', { className: 'dw-reviewer-id dw-mono' }, reviewerId)
+        const environmentRows = environmentList(environments).map(function (environment) {
+          const envId = String(environment.id)
+          const local = environment.kind !== 'remote'
+          const confirming = deletingEnvId === envId
+          const count = agents.filter(function (agent) { return agentEnvironmentId(agent, environments) === envId }).length
+          const scanning = scanningIds.indexOf(envId) !== -1
+          const target = environmentSummary(environment, t)
+          return h('li', { key: envId, className: 'dw-agent-row dw-env-row' },
+            h('div', { className: 'dw-agent-main' },
+              h('div', { className: 'dw-agent-title' },
+                h('span', { className: 'dw-agent-name' }, String(environment.name || envId)),
+                h('span', { className: 'dw-agent-kind' }, local ? t('environments.builtin') : t('review.kind.remote')),
+                h('span', { className: 'dw-agent-id dw-mono' }, envId)
               ),
-              h('div', { className: 'dw-reviewer-command dw-mono' }, reviewerSummary(reviewer))
+              h('div', { className: 'dw-agent-command dw-mono' }, target + ' · ' + t('environments.agentCount').replace('{count}', String(count)))
             ),
-            h('div', { className: 'dw-reviewer-actions' },
-              confirming
+            h('div', { className: 'dw-agent-actions' },
+              h('button', { key: 'scan', type: 'button', className: 'dw-button dw-button--small', disabled: busyAny || scanAllBusy, onClick: function () { scanEnvironment(envId) } }, scanning ? t('environments.scanning') : t('environments.scan')),
+              local ? null : (confirming
                 ? [
-                    h('button', { key: 'confirm', type: 'button', className: 'dw-button dw-button--danger dw-button--small', disabled: busy, onClick: function () { handleDelete(reviewerId) } }, t('reviewers.confirmDelete')),
-                    h('button', { key: 'keep', type: 'button', className: 'dw-button dw-button--quiet dw-button--small', disabled: busy, onClick: function () { setDeletingId('') } }, t('reviewers.keep')),
+                    h('button', { key: 'confirm', type: 'button', className: 'dw-button dw-button--danger dw-button--small', disabled: busyAny, onClick: function () { handleEnvDelete(envId) } }, t('environments.confirmDelete')),
+                    h('button', { key: 'keep', type: 'button', className: 'dw-button dw-button--quiet dw-button--small', disabled: busyAny, onClick: function () { setDeletingEnvId('') } }, t('environments.keep')),
                   ]
                 : [
-                    h('button', { key: 'edit', type: 'button', className: 'dw-button dw-button--small', disabled: busy, onClick: function () { startEdit(reviewer) } }, t('reviewers.edit')),
-                    h('button', { key: 'delete', type: 'button', className: 'dw-button dw-button--quiet dw-button--small', disabled: busy, onClick: function () { setDeletingId(reviewerId) } }, t('reviewers.delete')),
+                    h('button', { key: 'edit', type: 'button', className: 'dw-button dw-button--small', disabled: busyAny, onClick: function () { startEnvEdit(environment) } }, t('environments.edit')),
+                    h('button', { key: 'delete', type: 'button', className: 'dw-button dw-button--quiet dw-button--small', disabled: busyAny, onClick: function () { setDeletingEnvId(envId) } }, t('environments.delete')),
+                  ])
+            )
+          )
+        })
+        const agentRows = agents.map(function (agent, index) {
+          const agentId = agent && agent.id ? String(agent.id) : 'agent-' + index
+          const confirming = deletingId === agentId
+          return h('li', { key: agentId, className: 'dw-agent-row' },
+            h('div', { className: 'dw-agent-main' },
+              h('div', { className: 'dw-agent-title' },
+                h('span', { className: 'dw-agent-name' }, String(agent && (agent.name || agent.id) ? (agent.name || agent.id) : '')),
+                h('span', { className: 'dw-agent-env' }, agentEnvironmentName(agent, environments, t)),
+                h('span', { className: 'dw-agent-id dw-mono' }, agentId)
+              ),
+              h('div', { className: 'dw-agent-command dw-mono' }, agentSummary(agent))
+            ),
+            h('div', { className: 'dw-agent-actions' },
+              confirming
+                ? [
+                    h('button', { key: 'confirm', type: 'button', className: 'dw-button dw-button--danger dw-button--small', disabled: busyAny, onClick: function () { handleDelete(agentId) } }, t('agents.confirmDelete')),
+                    h('button', { key: 'keep', type: 'button', className: 'dw-button dw-button--quiet dw-button--small', disabled: busyAny, onClick: function () { setDeletingId('') } }, t('agents.keep')),
+                  ]
+                : [
+                    h('button', { key: 'edit', type: 'button', className: 'dw-button dw-button--small', disabled: busyAny, onClick: function () { startEdit(agent) } }, t('agents.edit')),
+                    h('button', { key: 'delete', type: 'button', className: 'dw-button dw-button--quiet dw-button--small', disabled: busyAny, onClick: function () { setDeletingId(agentId) } }, t('agents.delete')),
                   ]
             )
           )
         })
-        content = h('div', { className: 'dw-sheet-form' },
-          h('div', { className: 'dw-sheet-head' },
-            h('h2', { id: titleId, className: 'dw-sheet-title' }, t('reviewers.title'))
+        content = h('div', { className: 'dw-settings-form' },
+          alertNode(),
+          noticeNode(),
+          h('div', { className: 'dw-settings-section' },
+            h('div', { className: 'dw-settings-head' },
+              h('div', { className: 'dw-settings-toolbar' },
+                h('div', { className: 'dw-settings-head' },
+                  h('h2', { className: 'dw-settings-title' }, t('environments.title')),
+                  h('p', { className: 'dw-settings-intro' }, t('environments.hint'))
+                ),
+                h('div', { className: 'dw-settings-actions' },
+                  h('button', { type: 'button', className: 'dw-button', disabled: busyAny || loading || scanAllBusy, onClick: function () { setDiscoveryError(''); runDiscovery(environments, []) } }, scanAllBusy ? t('environments.scanning') : t('environments.scanAll')),
+                  h('button', { type: 'button', className: 'dw-button dw-button--primary', disabled: busyAny || loading, onClick: function () { startEnvEdit(null) } }, t('environments.add'))
+                )
+              )
+            ),
+            loading
+              ? h('p', { className: 'dw-muted' }, t('environments.loading'))
+              : h('ul', { className: 'dw-agent-list' }, ...environmentRows)
           ),
-          h('div', { className: 'dw-sheet-body' },
-            alertNode(),
-            h('p', { className: 'dw-hint' }, t('reviewers.hint')),
-            reviewers.length === 0
-              ? h('p', { className: 'dw-muted' }, t('reviewers.empty'))
-              : h('ul', { className: 'dw-reviewer-list' }, ...rows)
+          h('div', { className: 'dw-settings-section' },
+            h('div', { className: 'dw-settings-head' },
+              h('div', { className: 'dw-settings-toolbar' },
+                h('div', { className: 'dw-settings-head' },
+                  h('h2', { className: 'dw-settings-title' }, t('agents.title')),
+                  h('p', { className: 'dw-settings-intro' }, t('agents.hint'))
+                ),
+                h('button', { type: 'button', className: 'dw-button dw-button--primary', disabled: busyAny || loading, onClick: function () { startEdit(null) } }, t('agents.add'))
+              )
+            ),
+            loading
+              ? h('p', { className: 'dw-muted' }, t('agents.loading'))
+              : (agents.length === 0
+                ? h('p', { className: 'dw-muted' }, t('agents.empty'))
+                : h('ul', { className: 'dw-agent-list' }, ...agentRows))
           ),
-          h('div', { className: 'dw-sheet-foot' },
-            h('button', { type: 'button', className: 'dw-button dw-button--quiet', disabled: busy, onClick: closeIfAllowed }, t('reviewers.close')),
-            h('button', { type: 'button', className: 'dw-button dw-button--primary', disabled: busy, onClick: function () { startEdit(null) } }, t('reviewers.add'))
-          )
+          discoveryNode
         )
       }
 
-      return h('div', {
-        className: 'dw-sheet-overlay',
-        onClick: function (event) {
-          if (event && event.target === event.currentTarget) closeIfAllowed()
-        },
-      },
-        h('div', {
-          className: 'dw-sheet dw-sheet--reviewers',
-          role: 'dialog',
-          'aria-modal': 'true',
-          'aria-labelledby': titleId,
-          onKeyDown: handleKeyDown,
-          onClick: function (event) { if (event && typeof event.stopPropagation === 'function') event.stopPropagation() },
-        }, content)
-      )
+      return h('section', { className: 'dw-settings-page', 'aria-label': t('agents.title') }, content)
     }
-
     function TaskCard(props) {
       const t = typeof props.t === 'function' ? props.t : defaultT
       const task = props.task || {}
@@ -1734,6 +2505,8 @@ window.__ModuleLoader__.load({
       const [editWorkspace, setEditWorkspace] = React.useState('')
       const [editBlockedBy, setEditBlockedBy] = React.useState('')
       const [inputError, setInputError] = React.useState('')
+      const [runAgentId, setRunAgentId] = React.useState('')
+      const [reviewDraft, setReviewDraft] = React.useState(null)
       const busy = props.busy || ''
       const busyAny = busy !== ''
       const taskStatus = task ? task.status : ''
@@ -1741,12 +2514,25 @@ window.__ModuleLoader__.load({
       const lastRun = runs.length ? runs[runs.length - 1] : null
       const focusRun = activeRun || lastRun
       const priority = task && PRIORITIES.indexOf(task.priority) !== -1 ? task.priority : 'normal'
+      const agents = Array.isArray(props.agents) ? props.agents : []
+      const environments = Array.isArray(props.environments) ? props.environments : []
+      const eligibleAgents = eligibleAgentsForTask(agents, task)
+      const selection = taskAgentSelection(props.taskAgents, task ? task.id : '')
+      const selectedReviewIds = selectedReviewAgentIds(agents, selection)
+      const displayedReviewIds = Array.isArray(reviewDraft) ? reviewDraft : selectedReviewIds
+      const selectionKey = selectedReviewIds.join('|')
+      const defaultRunAgentId = defaultExecutionAgentId(eligibleAgents, selection)
+      const selectedRunAgentId = runAgentId && eligibleAgents.some(function (agent) { return agent && agent.id === runAgentId }) ? runAgentId : defaultRunAgentId
 
       React.useEffect(function () {
         setOpenAction('')
         setMoreOpen(false)
         setInputError('')
       }, [taskId, taskStatus])
+
+      React.useEffect(function () {
+        setReviewDraft(null)
+      }, [taskId, taskStatus, selectionKey])
 
       React.useEffect(function () {
         if (copyState !== 'copied' && copyState !== 'failed') return undefined
@@ -1827,7 +2613,7 @@ window.__ModuleLoader__.load({
         )
       }
 
-      const groups = actionGroupsForTask(task)
+      const groups = actionGroupsForTask(task, { hasAgents: eligibleAgents.length > 0 })
       const hasOverflow = groups.overflow.length > 0
       const hasActions = groups.primary.length > 0 || groups.secondary.length > 0 || hasOverflow
 
@@ -1869,6 +2655,27 @@ window.__ModuleLoader__.load({
         const sid = sessionInput.trim()
         if (!sid) { setInputError(t('action.needSession')); return }
         runDetail('run-session', function () { return startTask(task.id, { sessionId: sid }) }, startedMessage(sid), 'run-session')
+      }
+
+      function runWithAgent() {
+        if (!selectedRunAgentId) { setInputError(t('action.needAgent')); return }
+        const chosen = eligibleAgents.find(function (agent) { return agent && agent.id === selectedRunAgentId })
+        const label = chosen && (chosen.name || chosen.id) ? String(chosen.name || chosen.id) : selectedRunAgentId
+        runDetail('run-agent', function () { return runAgent(task.id, selectedRunAgentId) }, t('action.runAgentStarted').replace('{agentId}', label), '')
+      }
+
+      function handleToggleReviewAgent(agentId, currentIds) {
+        const next = Array.isArray(currentIds) ? currentIds.slice() : []
+        const index = next.indexOf(agentId)
+        if (index === -1) next.push(agentId)
+        else next.splice(index, 1)
+        const ordered = agents.filter(function (agent) { return next.indexOf(agent.id) !== -1 }).map(function (agent) { return agent.id })
+        setReviewDraft(ordered)
+        const selectionPatch = reviewSelectionPatch(agents, ordered)
+        const pending = runDetail('set-task-agents', function () { return setTaskAgents(task.id, selectionPatch) }, t('review.selectionSaved'), '')
+        Promise.resolve(pending).then(function (outcome) {
+          if (outcome && outcome.ok === false) setReviewDraft(null)
+        })
       }
 
       function runAssign() {
@@ -1927,7 +2734,8 @@ window.__ModuleLoader__.load({
       }
 
       function runAgentReview() {
-        runDetail('run-review', function () { return runReview(task.id) }, t('action.reviewStarted'), '')
+        if (displayedReviewIds.length === 0) { setInputError(t('review.selectionEmpty')); return }
+        runDetail('run-review', function () { return runReview(task.id, reviewAgentIdsForRun(selection, displayedReviewIds)) }, t('action.reviewStarted'), '')
       }
 
       const actionChildren = []
@@ -1964,6 +2772,7 @@ window.__ModuleLoader__.load({
         else if (primary === 'accept') row.push(actionButton('accept', t('action.accept'), runAccept, 'dw-button--primary'))
         else if (primary === 'unblock') row.push(actionButton('unblock', t('action.unblock'), runUnblock, 'dw-button--primary'))
         if (groups.secondary.indexOf('run-session') !== -1) row.push(toggleAction('run-session', t('action.runExistingOpen'), 'dsh-work-run-session'))
+        if (groups.secondary.indexOf('run-agent') !== -1) row.push(toggleAction('run-agent', t('action.runAgentOpen'), 'dsh-work-run-agent'))
         if (groups.secondary.indexOf('reject') !== -1) row.push(toggleAction('reject', t('action.rejectOpen'), 'dsh-work-reject'))
         if (hasOverflow) {
           row.push(h('button', {
@@ -2034,6 +2843,23 @@ window.__ModuleLoader__.load({
           h('p', { className: 'dw-hint' }, t('action.sessionHint')),
           h('div', { className: 'dw-action-row' },
             h('button', { type: 'button', className: 'dw-button', disabled: busyAny, 'aria-busy': busy === 'run-session' ? 'true' : undefined, onClick: function () { runExisting() } }, busy === 'run-session' ? t('action.working') : t('action.runInSession'))
+          )
+        ))
+      }
+
+      if (task.status === 'open' && groups.secondary.indexOf('run-agent') !== -1 && openAction === 'run-agent') {
+        actionChildren.push(h('div', { id: 'dsh-work-run-agent', className: 'dw-action-panel' },
+          h('div', { className: 'dw-field' },
+            h('label', { className: 'dw-label', htmlFor: 'dsh-work-run-agent-select' }, t('action.runAgentLabel')),
+            h('select', { id: 'dsh-work-run-agent-select', className: 'dw-select', value: selectedRunAgentId, disabled: busyAny, onChange: function (event) { setRunAgentId(event.target.value) } },
+              eligibleAgents.map(function (agent) {
+                return h('option', { key: agent.id, value: agent.id }, agentSelectionLabel(agent, environments, t))
+              })
+            )
+          ),
+          h('p', { className: 'dw-hint' }, t('action.runAgentHint')),
+          h('div', { className: 'dw-action-row' },
+            h('button', { type: 'button', className: 'dw-button', disabled: busyAny || !selectedRunAgentId, 'aria-busy': busy === 'run-agent' ? 'true' : undefined, onClick: function () { runWithAgent() } }, busy === 'run-agent' ? t('action.working') : t('action.runAgent'))
           )
         ))
       }
@@ -2252,17 +3078,45 @@ window.__ModuleLoader__.load({
       }
 
       const reviews = Array.isArray(props.reviews) ? props.reviews : []
-      const reviewAgents = Array.isArray(props.reviewAgents) ? props.reviewAgents : []
-      if (reviewAgents.length > 0 || reviews.length > 0) {
+      const executions = Array.isArray(props.executions) ? props.executions : []
+      const terminalTask = task.status === 'done' || task.status === 'cancelled'
+      if (agents.length > 0 || reviews.length > 0) {
         const anyReviewRunning = reviews.some(function (review) { return review && review.status === 'running' })
         const reviewChildren = []
-        if (task.status === 'review' && reviewAgents.length > 0) {
+        if (agents.length > 0 && !terminalTask) {
+          reviewChildren.push(h('div', { className: 'dw-selection', role: 'group', 'aria-label': t('review.selectionLabel'), 'aria-busy': busy === 'set-task-agents' ? 'true' : undefined },
+            h('p', { className: 'dw-result-label' }, t('review.selectionLabel')),
+            h('ul', { className: 'dw-selection-list' }, agents.map(function (agent, index) {
+              const agentId = String(agent.id)
+              const checkboxId = 'dsh-work-review-agent-' + index
+              const checked = displayedReviewIds.indexOf(agentId) !== -1
+              return h('li', { key: agentId, className: 'dw-selection-option' },
+                h('input', {
+                  id: checkboxId,
+                  type: 'checkbox',
+                  className: 'dw-checkbox',
+                  checked: checked,
+                  disabled: busyAny,
+                  onChange: function () { handleToggleReviewAgent(agentId, displayedReviewIds) },
+                }),
+                h('label', { htmlFor: checkboxId, className: 'dw-checkbox-label' },
+                  h('span', null, String(agent.name || agent.id)),
+                  h('span', { className: 'dw-agent-env' }, agentEnvironmentName(agent, environments, t)),
+                  h('span', { className: 'dw-agent-id dw-mono' }, agentId)
+                )
+              )
+            })),
+            h('p', { className: 'dw-hint' }, t('review.selectionHint')),
+            displayedReviewIds.length === 0 ? h('p', { className: 'dw-hint' }, t('review.selectionEmpty')) : null
+          ))
+        }
+        if (task.status === 'review' && agents.length > 0) {
           reviewChildren.push(h('div', { className: 'dw-review-toolbar' },
             h('p', { className: 'dw-hint' }, t('review.hint')),
             h('button', {
               type: 'button',
               className: 'dw-button dw-button--small',
-              disabled: busyAny || anyReviewRunning,
+              disabled: busyAny || anyReviewRunning || displayedReviewIds.length === 0,
               'aria-busy': busy === 'run-review' ? 'true' : undefined,
               onClick: runAgentReview,
             }, busy === 'run-review' ? t('action.working') : t('review.run'))
@@ -2278,10 +3132,13 @@ window.__ModuleLoader__.load({
             const trigger = review && review.trigger === 'manual' ? 'manual' : 'auto'
             const verdict = review && typeof review.verdict === 'string' ? review.verdict : ''
             const meta = [t('review.trigger.' + trigger), review && review.startedAt ? formatTimestamp(review.startedAt) : ''].filter(Boolean).join(' · ')
+            const reviewer = agents.find(function (agent) { return agent && agent.id === review.reviewerId })
+            const reviewerEnvironment = reviewer ? agentEnvironmentName(reviewer, environments, t) : ''
             return h('li', { key: review && review.id ? String(review.id) : 'review-' + index, className: 'dw-review' },
               h('div', { className: 'dw-review-head' },
                 h('span', { className: 'dw-review-name' }, String(review && (review.reviewerName || review.reviewerId) ? (review.reviewerName || review.reviewerId) : '')),
                 h('span', { className: 'dw-review-kind' }, t('review.kind.' + kind)),
+                reviewerEnvironment ? h('span', { className: 'dw-review-env' }, reviewerEnvironment) : null,
                 h('span', { className: 'dw-run-status dw-run-status--' + status }, t('review.status.' + status)),
                 verdict ? h('span', { className: 'dw-review-verdict' }, t('review.verdict.' + verdict)) : null
               ),
@@ -2298,6 +3155,38 @@ window.__ModuleLoader__.load({
         bodyChildren.push(h('section', { className: 'dw-section' },
           h('h3', { className: 'dw-section-title' }, t('review.title')),
           ...reviewChildren
+        ))
+      }
+
+      if (executions.length > 0) {
+        const ordered = executions.slice().sort(function (a, b) { return (b && b.startedAt ? b.startedAt : 0) - (a && a.startedAt ? a.startedAt : 0) })
+        bodyChildren.push(h('section', { className: 'dw-section' },
+          h('h3', { className: 'dw-section-title' }, t('execution.title')),
+          h('ul', { className: 'dw-review-list' }, ordered.map(function (execution, index) {
+            const status = execution && typeof execution.status === 'string' ? execution.status : 'failed'
+            const kind = execution && execution.kind === 'remote' ? 'remote' : 'local'
+            const metaParts = [t('review.kind.' + kind)]
+            if (execution && execution.startedAt) metaParts.push(formatTimestamp(execution.startedAt))
+            if (execution && execution.endedAt) metaParts.push('→ ' + formatTimestamp(execution.endedAt))
+            const executor = agents.find(function (agent) { return agent && agent.id === execution.agentId })
+            const executorEnvironment = executor ? agentEnvironmentName(executor, environments, t) : ''
+            return h('li', { key: execution && execution.id ? String(execution.id) : 'execution-' + index, className: 'dw-review' },
+              h('div', { className: 'dw-review-head' },
+                h('span', { className: 'dw-review-name' }, String(execution && (execution.agentName || execution.agentId) ? (execution.agentName || execution.agentId) : '')),
+                h('span', { className: 'dw-review-kind' }, t('review.kind.' + kind)),
+                executorEnvironment ? h('span', { className: 'dw-review-env' }, executorEnvironment) : null,
+                h('span', { className: 'dw-run-status dw-run-status--' + status }, t('execution.status.' + status))
+              ),
+              h('div', { className: 'dw-review-meta' }, metaParts.join(' · ')),
+              execution && execution.summary ? h('p', { className: 'dw-review-summary' }, String(execution.summary)) : null,
+              execution && execution.reason ? h('p', { className: 'dw-error-note' }, String(execution.reason)) : null,
+              execution && execution.error ? h('p', { className: 'dw-error-note' }, String(execution.error)) : null,
+              execution && execution.output ? h('details', { className: 'dw-review-output' },
+                h('summary', null, t('execution.output')),
+                h('pre', { className: 'dw-review-pre' }, String(execution.output))
+              ) : null
+            )
+          }))
         ))
       }
 
@@ -2353,8 +3242,8 @@ window.__ModuleLoader__.load({
       const [loading, setLoading] = React.useState(true)
       const [stateError, setStateError] = React.useState('')
       const [filter, setFilter] = React.useState('active')
+      const [tab, setTab] = React.useState('board')
       const [sheetOpen, setSheetOpen] = React.useState(false)
-      const [reviewersOpen, setReviewersOpen] = React.useState(false)
       const [selectedId, setSelectedId] = React.useState(null)
       const [detail, setDetail] = React.useState(null)
       const [detailLoading, setDetailLoading] = React.useState(false)
@@ -2364,7 +3253,6 @@ window.__ModuleLoader__.load({
       const [actionError, setActionError] = React.useState('')
       const [notice, setNotice] = React.useState('')
       const [formError, setFormError] = React.useState('')
-      const [reviewersError, setReviewersError] = React.useState('')
 
       const fetchState = React.useCallback(function (options) {
         const initial = !!(options && options.initial)
@@ -2471,6 +3359,7 @@ window.__ModuleLoader__.load({
         if (typeof document === 'undefined' || !document || typeof document.addEventListener !== 'function') return undefined
         function onKeyDown(event) {
           if (!event || event.key !== 'Escape' || event.defaultPrevented) return
+          if (tab !== 'board') return
           const target = escapeAction({ sheetOpen: sheetOpen, inspectorOpen: !!selectedId, busy: busy })
           if (!target) return
           if (typeof event.preventDefault === 'function') event.preventDefault()
@@ -2479,7 +3368,7 @@ window.__ModuleLoader__.load({
         }
         document.addEventListener('keydown', onKeyDown)
         return function () { document.removeEventListener('keydown', onKeyDown) }
-      }, [sheetOpen, selectedId, busy])
+      }, [sheetOpen, selectedId, busy, tab])
 
       function refreshAll() {
         setDetailTick(function (count) { return count + 1 })
@@ -2527,32 +3416,6 @@ window.__ModuleLoader__.load({
         })
       }
 
-      function handleSaveReviewer(reviewer, originalId) {
-        setReviewersError('')
-        return performAction('save-reviewer', function () { return saveReviewer(reviewer, originalId) }).then(function (outcome) {
-          if (!mountedRef.current) return outcome
-          if (!outcome.ok) {
-            if (!outcome.skipped) setReviewersError(outcome.error || tRef.current('error.unknown'))
-            return outcome
-          }
-          setNotice(tRef.current('reviewers.saved'))
-          return outcome
-        })
-      }
-
-      function handleDeleteReviewer(reviewerId) {
-        setReviewersError('')
-        return performAction('delete-reviewer', function () { return deleteReviewer(reviewerId) }).then(function (outcome) {
-          if (!mountedRef.current) return outcome
-          if (!outcome.ok) {
-            if (!outcome.skipped) setReviewersError(outcome.error || tRef.current('error.unknown'))
-            return outcome
-          }
-          setNotice(tRef.current('reviewers.deleted'))
-          return outcome
-        })
-      }
-
       function runDetailAction(key, runFactory, message) {
         setActionError('')
         setNotice('')
@@ -2573,11 +3436,17 @@ window.__ModuleLoader__.load({
       const counts = filterCounts(tasks)
       const boardName = snapshot && snapshot.board && typeof snapshot.board.name === 'string' ? snapshot.board.name : ''
       const detailView = detail && detail.task && detail.task.id === selectedId ? detail : null
-      const reviewAgents = snapshot && Array.isArray(snapshot.reviewAgents) ? snapshot.reviewAgents : []
+      const agents = snapshot && Array.isArray(snapshot.agents) ? snapshot.agents : []
+      const environments = snapshot && Array.isArray(snapshot.environments) ? snapshot.environments : []
+      const taskAgents = snapshot && isObject(snapshot.taskAgents) ? snapshot.taskAgents : {}
       const snapshotReviews = snapshot && snapshot.reviews && Array.isArray(snapshot.reviews[selectedId]) ? snapshot.reviews[selectedId] : null
       const selectedReviews = snapshotReviews !== null
         ? snapshotReviews
         : (detailView && Array.isArray(detailView.reviews) ? detailView.reviews : [])
+      const snapshotExecutions = snapshot && snapshot.executions && Array.isArray(snapshot.executions[selectedId]) ? snapshot.executions[selectedId] : null
+      const selectedExecutions = snapshotExecutions !== null
+        ? snapshotExecutions
+        : (detailView && Array.isArray(detailView.executions) ? detailView.executions : [])
       const visibleTasks = tasksForFilter(tasks, filter)
       const visibleStatuses = statusesForFilter(filter)
       const filterEmpty = tasks.length > 0 && visibleTasks.length === 0
@@ -2592,21 +3461,22 @@ window.__ModuleLoader__.load({
               h('p', { className: 'dw-subtitle' }, t('subtitle'))
             ),
             h('div', { className: 'dw-header-actions' },
-              h('button', {
-                type: 'button',
-                className: 'dw-button',
-                'aria-haspopup': 'dialog',
-                onClick: function () { setReviewersError(''); setReviewersOpen(true) },
-              }, t('reviewers.open')),
-              h('button', {
+              tab === 'board' ? h('button', {
                 type: 'button',
                 ref: newTaskButtonRef,
                 className: 'dw-button dw-button--primary dw-button--new',
                 'aria-haspopup': 'dialog',
                 onClick: openSheet,
-              }, t('form.heading'))
+              }, t('form.heading')) : null
             )
           ),
+          h('div', { className: 'dw-tabs', role: 'tablist', 'aria-label': t('title') },
+            h('button', { type: 'button', role: 'tab', className: 'dw-tab', 'aria-selected': tab === 'board', onClick: function () { setTab('board') } }, t('tab.board')),
+            h('button', { type: 'button', role: 'tab', className: 'dw-tab', 'aria-selected': tab === 'settings', onClick: function () { setSheetOpen(false); setTab('settings') } }, t('tab.settings'))
+          ),
+          tab === 'settings'
+            ? h(AgentsSettingsPage, { t: t })
+            : h(React.Fragment, null,
           snapshot ? h('div', { className: 'dw-toolbar' },
             h('div', { className: 'dw-filter', role: 'group', 'aria-label': t('filter.label') },
               FILTERS.map(function (key) {
@@ -2627,6 +3497,7 @@ window.__ModuleLoader__.load({
               })
             )
           ) : null,
+          notice && !selectedId ? h('p', { className: 'dw-notice', role: 'status' }, notice) : null,
           stateError && snapshot ? h('div', { className: 'dw-alert dw-alert--banner', role: 'alert' },
             h('span', { className: 'dw-alert-text' }, stateError),
             h('span', { className: 'dw-alert-actions' },
@@ -2664,7 +3535,10 @@ window.__ModuleLoader__.load({
                 view: detailView,
                 workspaces: workspaces,
                 reviews: selectedReviews,
-                reviewAgents: reviewAgents,
+                agents: agents,
+                environments: environments,
+                taskAgents: taskAgents,
+                executions: selectedExecutions,
                 loading: detailLoading,
                 error: detailError,
                 busy: busy,
@@ -2685,21 +3559,8 @@ window.__ModuleLoader__.load({
             onCreate: handleCreate,
             onCancel: closeSheet,
             onDismissError: function () { setFormError('') },
-          }) : null,
-          reviewersOpen ? h(ReviewersSheet, {
-            t: t,
-            reviewers: reviewAgents,
-            busy: busy,
-            error: reviewersError,
-            onSave: handleSaveReviewer,
-            onDelete: handleDeleteReviewer,
-            onClose: function () {
-              if (busy) return
-              setReviewersOpen(false)
-              setReviewersError('')
-            },
-            onDismissError: function () { setReviewersError('') },
           }) : null
+            )
         )
       )
     }
@@ -2733,6 +3594,7 @@ window.__ModuleLoader__.load({
           }, WorkBoardPage)
         })
       }, 'dsh-work: main panel')
+
 
       ctx.effect(function () {
         return ctx.slots.inject('sidebar.panellist', function () {
@@ -2781,15 +3643,41 @@ window.__ModuleLoader__.load({
       updateTask: updateTask,
       buildStartPayload: buildStartPayload,
       startTask: startTask,
+      buildRunAgentPayload: buildRunAgentPayload,
+      runAgent: runAgent,
+      buildSetTaskAgentsPayload: buildSetTaskAgentsPayload,
+      setTaskAgents: setTaskAgents,
       buildRejectPayload: buildRejectPayload,
       rejectTask: rejectTask,
       acceptTask: acceptTask,
       unblockTask: unblockTask,
       cancelTask: cancelTask,
       runReview: runReview,
-      buildSaveReviewerPayload: buildSaveReviewerPayload,
-      saveReviewer: saveReviewer,
-      deleteReviewer: deleteReviewer,
+      buildSaveAgentPayload: buildSaveAgentPayload,
+      saveAgent: saveAgent,
+      deleteAgent: deleteAgent,
+      discoverAgents: discoverAgents,
+      saveEnvironment: saveEnvironment,
+      deleteEnvironment: deleteEnvironment,
+      executionActorForAgent: executionActorForAgent,
+      agentCanClaimTask: agentCanClaimTask,
+      eligibleAgentsForTask: eligibleAgentsForTask,
+      taskAgentSelection: taskAgentSelection,
+      selectedReviewAgentIds: selectedReviewAgentIds,
+      defaultExecutionAgentId: defaultExecutionAgentId,
+      reviewSelectionPatch: reviewSelectionPatch,
+      reviewAgentIdsForRun: reviewAgentIdsForRun,
+      agentInvocationForPreset: agentInvocationForPreset,
+      agentPresetFor: agentPresetFor,
+      agentSummary: agentSummary,
+      environmentList: environmentList,
+      environmentById: environmentById,
+      environmentSummary: environmentSummary,
+      agentEnvironmentId: agentEnvironmentId,
+      agentEnvironment: agentEnvironment,
+      agentEnvironmentName: agentEnvironmentName,
+      agentSelectionLabel: agentSelectionLabel,
+      buildEnvironmentDiscovery: buildEnvironmentDiscovery,
       actionsForStatus: actionsForStatus,
       capabilities: capabilities,
       computeStats: computeStats,
@@ -2820,7 +3708,7 @@ window.__ModuleLoader__.load({
       TaskCard: TaskCard,
       CreateTaskForm: CreateTaskForm,
       NewTaskSheet: NewTaskSheet,
-      ReviewersSheet: ReviewersSheet,
+      AgentsSettingsPage: AgentsSettingsPage,
       WorkBoardIcon: WorkBoardIcon,
     }
 

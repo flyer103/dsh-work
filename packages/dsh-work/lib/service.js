@@ -1,6 +1,6 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { WorkBoardError } from './errors.js'
-import { normalizeState, REVIEW_STATUSES, REVIEW_VERDICTS } from './store.js'
+import { normalizeState, REVIEW_STATUSES, REVIEW_VERDICTS, EXECUTION_STATUSES } from './store.js'
 
 export { WorkBoardError, BoardError } from './errors.js'
 
@@ -28,6 +28,9 @@ export const BOUNDS = Object.freeze({
   reviewOutputMax: 20000,
   reviewSummaryMax: 4000,
   reviewErrorMax: 4000,
+  executionOutputMax: 20000,
+  executionSummaryMax: 20000,
+  executionErrorMax: 4000,
 })
 
 function fail(code, message) {
@@ -260,6 +263,7 @@ export class WorkBoardService {
       : DEFAULT_LEASE_MS
     this._state = normalizeState(this.store.load())
     this._reviewHooks = {}
+    this._runHooks = {}
   }
 
   _now() {
@@ -354,6 +358,9 @@ export class WorkBoardService {
       this._state = snapshot
       throw error
     }
+    for (const { task, run } of due) {
+      this._notifyRunStopped({ taskId: task.id, runId: run.id, reason: LEASE_EXPIRED_ERROR, cause: 'lease-expired' })
+    }
     return expiredTaskIds
   }
 
@@ -373,8 +380,22 @@ export class WorkBoardService {
     this._reviewHooks = isPlainObject(hooks) ? { ...hooks } : {}
   }
 
+  setRunHooks(hooks) {
+    this._runHooks = isPlainObject(hooks) ? { ...hooks } : {}
+  }
+
   _notifyReview(name, payload) {
     const hook = this._reviewHooks && this._reviewHooks[name]
+    if (typeof hook !== 'function') return
+    try {
+      const result = hook(payload)
+      if (result && typeof result.then === 'function') result.then(undefined, () => {})
+    } catch {
+    }
+  }
+
+  _notifyRunStopped(payload) {
+    const hook = this._runHooks && this._runHooks.onRunStopped
     if (typeof hook !== 'function') return
     try {
       const result = hook(payload)
@@ -514,16 +535,166 @@ export class WorkBoardService {
     })
   }
 
-  getReviewers() {
-    return Array.isArray(this._state.reviewers) ? clone(this._state.reviewers) : null
+  getAgents() {
+    return Array.isArray(this._state.agents) ? clone(this._state.agents) : null
   }
 
-  setReviewers(agents) {
-    if (!Array.isArray(agents)) fail('invalid_input', 'reviewers must be an array')
+  setAgents(agents) {
+    if (!Array.isArray(agents)) fail('invalid_input', 'agents must be an array')
     return this._mutate(() => {
-      this._state.reviewers = clone(agents)
-      return clone(this._state.reviewers)
+      this._state.agents = clone(agents)
+      return clone(this._state.agents)
     })
+  }
+
+  getEnvironments() {
+    return Array.isArray(this._state.environments) ? clone(this._state.environments) : null
+  }
+
+  setEnvironments(environments) {
+    if (!Array.isArray(environments)) fail('invalid_input', 'environments must be an array')
+    return this._mutate(() => {
+      this._state.environments = clone(environments)
+      return clone(this._state.environments)
+    })
+  }
+
+  getTaskAgents(taskId) {
+    if (!isNonEmptyString(taskId)) fail('invalid_input', 'taskId must be a non-empty string')
+    const map = isPlainObject(this._state.taskAgents) ? this._state.taskAgents : {}
+    return Object.hasOwn(map, taskId) ? clone(map[taskId]) : null
+  }
+
+  listTaskAgents() {
+    return isPlainObject(this._state.taskAgents) ? clone(this._state.taskAgents) : {}
+  }
+
+  setTaskAgents(taskId, patch) {
+    if (!isNonEmptyString(taskId)) fail('invalid_input', 'taskId must be a non-empty string')
+    if (!isPlainObject(patch)) fail('invalid_input', 'agent selection must be a plain object')
+    rejectUnknownKeys(patch, ['executeAgentId', 'reviewAgentIds'], 'selection')
+    if (!Object.hasOwn(patch, 'executeAgentId') && !Object.hasOwn(patch, 'reviewAgentIds')) fail('invalid_input', 'selection requires executeAgentId or reviewAgentIds')
+    const task = this._requireTask(taskId)
+    if (task.status === 'done' || task.status === 'cancelled') fail('invalid_state', 'cannot change agent selection for a task in status ' + task.status)
+    let execute
+    if (Object.hasOwn(patch, 'executeAgentId')) {
+      if (patch.executeAgentId === null) execute = null
+      else if (typeof patch.executeAgentId === 'string' && patch.executeAgentId.trim().length > 0) execute = patch.executeAgentId.trim()
+      else fail('invalid_input', 'executeAgentId must be a non-empty string or null')
+    }
+    let review
+    if (Object.hasOwn(patch, 'reviewAgentIds')) {
+      if (patch.reviewAgentIds === null) review = null
+      else {
+        if (!Array.isArray(patch.reviewAgentIds)) fail('invalid_input', 'reviewAgentIds must be an array of agent ids or null')
+        const ids = []
+        const seen = new Set()
+        for (let index = 0; index < patch.reviewAgentIds.length; index += 1) {
+          const entry = patch.reviewAgentIds[index]
+          if (!isNonEmptyString(entry)) fail('invalid_input', 'reviewAgentIds[' + index + '] must be a non-empty string')
+          const id = entry.trim()
+          if (seen.has(id)) fail('invalid_input', 'reviewAgentIds contains duplicate id: ' + id)
+          seen.add(id)
+          ids.push(id)
+        }
+        review = ids
+      }
+    }
+    return this._mutate(() => {
+      if (!isPlainObject(this._state.taskAgents)) this._state.taskAgents = {}
+      const current = isPlainObject(this._state.taskAgents[taskId]) ? { ...this._state.taskAgents[taskId] } : {}
+      if (execute === null) delete current.executeAgentId
+      else if (execute !== undefined) current.executeAgentId = execute
+      if (review === null) delete current.reviewAgentIds
+      else if (review !== undefined) current.reviewAgentIds = review
+      if (Object.keys(current).length === 0) delete this._state.taskAgents[taskId]
+      else this._state.taskAgents[taskId] = current
+      return clone(current)
+    })
+  }
+
+  _executionRecords() {
+    return isPlainObject(this._state.executions) ? this._state.executions : {}
+  }
+
+  addExecution(input) {
+    const at = this._now()
+    if (!isPlainObject(input)) fail('invalid_input', 'execution input must be a plain object')
+    if (!isNonEmptyString(input.taskId)) fail('invalid_input', 'taskId must be a non-empty string')
+    if (!isNonEmptyString(input.runId)) fail('invalid_input', 'runId must be a non-empty string')
+    if (!isNonEmptyString(input.agentId)) fail('invalid_input', 'agentId must be a non-empty string')
+    if (!this._state.tasks[input.taskId]) fail('task_not_found', 'task not found: ' + input.taskId)
+    if (!this._state.runs[input.runId]) fail('invalid_input', 'run not found: ' + input.runId)
+    return this._mutate(() => {
+      if (!isPlainObject(this._state.executions)) this._state.executions = {}
+      let id
+      while (true) {
+        id = 'exec_' + randomBytes(12).toString('hex')
+        if (!Object.hasOwn(this._state.executions, id)) break
+      }
+      const agentId = input.agentId.trim()
+      const record = {
+        id,
+        taskId: input.taskId,
+        runId: input.runId,
+        agentId,
+        agentName: typeof input.agentName === 'string' && input.agentName.trim().length > 0 ? input.agentName.trim() : agentId,
+        kind: input.kind === 'remote' ? 'remote' : 'local',
+        status: 'running',
+        summary: '',
+        evidence: [],
+        artifacts: [],
+        output: '',
+        exitCode: null,
+        error: null,
+        reason: null,
+        startedAt: at,
+        endedAt: null,
+      }
+      this._state.executions[id] = record
+      return clone(record)
+    })
+  }
+
+  updateExecution(executionId, patch) {
+    const at = this._now()
+    if (!isNonEmptyString(executionId)) fail('invalid_input', 'executionId must be a non-empty string')
+    if (!isPlainObject(patch)) fail('invalid_input', 'patch must be a plain object')
+    const existing = this._executionRecords()[executionId]
+    if (!existing) fail('invalid_input', 'execution not found: ' + executionId)
+    if (existing.status !== 'running') fail('invalid_state', 'execution is already ' + existing.status)
+    return this._mutate(() => {
+      const record = this._state.executions[executionId]
+      const status = typeof patch.status === 'string' && EXECUTION_STATUSES.includes(patch.status) ? patch.status : null
+      if (status) record.status = status
+      if (typeof patch.summary === 'string') record.summary = patch.summary.slice(0, BOUNDS.executionSummaryMax)
+      if (Array.isArray(patch.evidence)) record.evidence = clone(patch.evidence.filter((entry) => typeof entry === 'string'))
+      if (Array.isArray(patch.artifacts)) record.artifacts = clone(patch.artifacts.filter((entry) => isPlainObject(entry) && typeof entry.path === 'string'))
+      if (typeof patch.output === 'string') record.output = patch.output.slice(0, BOUNDS.executionOutputMax)
+      if (patch.exitCode === null || (typeof patch.exitCode === 'number' && Number.isInteger(patch.exitCode))) record.exitCode = patch.exitCode
+      if (patch.error === null || typeof patch.error === 'string') record.error = patch.error === null ? null : patch.error.slice(0, BOUNDS.executionErrorMax)
+      if (patch.reason === null || typeof patch.reason === 'string') record.reason = patch.reason === null ? null : patch.reason.slice(0, BOUNDS.executionErrorMax)
+      if (typeof patch.endedAt === 'number' && Number.isFinite(patch.endedAt)) record.endedAt = patch.endedAt
+      else if (status && status !== 'running') record.endedAt = at
+      return clone(record)
+    })
+  }
+
+  getExecution(executionId) {
+    if (!isNonEmptyString(executionId)) fail('invalid_input', 'executionId must be a non-empty string')
+    const record = this._executionRecords()[executionId]
+    return record ? clone(record) : null
+  }
+
+  listExecutions() {
+    return Object.values(this._executionRecords())
+      .map((record) => clone(record))
+      .sort((a, b) => (a.startedAt - b.startedAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  }
+
+  getExecutions(taskId) {
+    if (!isNonEmptyString(taskId)) fail('invalid_input', 'taskId must be a non-empty string')
+    return this.listExecutions().filter((record) => record.taskId === taskId)
   }
 
   _requireActiveRun(task, opts) {
@@ -789,6 +960,23 @@ export class WorkBoardService {
     })
   }
 
+  interruptRun(taskId, runId, error) {
+    if (!isNonEmptyString(taskId)) fail('invalid_input', 'taskId must be a non-empty string')
+    if (!isNonEmptyString(runId)) fail('invalid_input', 'runId must be a non-empty string')
+    const task = this._state.tasks[taskId]
+    if (!task || task.activeRunId !== runId) return false
+    const run = this._state.runs[runId]
+    if (!run || run.status !== 'running') return false
+    const message = typeof error === 'string' && error.trim().length > 0 ? error.trim().slice(0, BOUNDS.errorMax) : 'run interrupted'
+    try {
+      this.failTask(taskId, { runId, leaseToken: run.leaseToken, error: message })
+      return true
+    } catch (failure) {
+      if (failure && failure.code === 'invalid_lease') return false
+      throw failure
+    }
+  }
+
   acceptTask(taskId, options) {
     const at = this._now()
     this._expireDue(at)
@@ -864,8 +1052,8 @@ export class WorkBoardService {
     const expected = normalizeExpectedRevision(opts.expectedRevision)
     checkRevision(task, expected)
     const wasInReview = task.status === 'review'
+    let cancelledRunId
     const view = this._mutate(() => {
-      let cancelledRunId
       if (task.activeRunId !== null) {
         const run = this._state.runs[task.activeRunId]
         if (run) {
@@ -885,6 +1073,7 @@ export class WorkBoardService {
       return this._taskView(task)
     })
     if (wasInReview) this._notifyReview('onReviewLeft', { taskId })
+    if (cancelledRunId !== undefined) this._notifyRunStopped({ taskId, runId: cancelledRunId, reason, cause: 'cancelled' })
     return view
   }
 

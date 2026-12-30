@@ -31,7 +31,7 @@ DSH 已经有实际可用的积木：Agent Teams 是一棵 subagent 树内的共
 |---|---|---|
 | [`spec/`](spec/work-board-protocol.md) | — | Work Board Protocol v0.1 规范 |
 | [`packages/protocol/`](packages/protocol/README.md) | `@flyer103/work-board-protocol` | 常量、校验器、JSON Schema、内存参考板 |
-| [`packages/conformance/`](packages/conformance/README.md) | `@flyer103/work-board-conformance` | 适配器契约、15 项套件、CLI |
+| [`packages/conformance/`](packages/conformance/README.md) | `@flyer103/work-board-conformance` | 适配器契约、16 项套件、CLI |
 | [`packages/dsh-work/`](packages/dsh-work/README.md) | `@flyer103/dsh-work` | 独立的 DSH Host + Client 插件 |
 
 **结论：现阶段一个 repo、三个可独立发布的 npm 包。**
@@ -59,7 +59,7 @@ npm run test:conformance -- --reference
 npx work-board-conformance --adapter ./my-board-adapter.mjs --json
 ```
 
-适配器接口和 15 项检查见[规范](spec/work-board-protocol.md)与 [`packages/conformance`](packages/conformance/README.md)。
+适配器接口和 16 项检查见[规范](spec/work-board-protocol.md)与 [`packages/conformance`](packages/conformance/README.md)。
 
 ## 参考插件：`@flyer103/dsh-work`
 
@@ -84,6 +84,8 @@ dsh plugin --profile desktop add link:/absolute/path/to/dsh-work/packages/dsh-wo
 3. worker 使用 `work_list`、`work_get`、`work_claim`、`work_heartbeat`、`work_complete`、`work_block`、`work_fail`、`work_comment`。
 4. 任务进入 **review**；人在看板里 **Accept** 或 **Reject**。agent 不能验收，也不存在 `work_accept` 工具。
 
+人可以在任务详情中通过 **编辑任务…** 修改非终态任务的标题、描述、优先级、工作区和依赖。对应的 `update-task` 操作仅限人工，并会追加包含变更字段的 `task.updated` 事件。
+
 任何 agent Session 都可以用 `work_claim` 自主认领未分配且依赖已满足的 open 任务。分配给某个 agent/session id 的任务只能由该 id 认领。
 
 ### Host 配置
@@ -97,12 +99,15 @@ bundle row 的可选配置：
 | `sweepMs` | `5000` | 租约扫描间隔 |
 | `promptTimeoutMs` | `60000` | 投递 prompt 的超时 |
 | `boardName` | `Work Board` | UI 显示名 |
+| `reviewAgents` | `[]` | 任务进入 review 时执行的本地/远程 CLI 评审 agent |
+
+评审 Agent 可以在 `reviewAgents` 中配置（作为初始种子），也可以直接在 Work board 的 **评审 Agent** 对话框里增删改（持久化到 `board.json`，立即生效）。任务进入 **review** 后会自动通过 stdin 传入评审 prompt，执行配置的本地命令或远程 `ssh` 命令；任务详情也提供 **Run agent review** 按钮。评审仅作建议：独立于协议 Task/Run/Event 存储，不阻断人工 Accept/Reject。配置格式与输出标记见 [插件 README](packages/dsh-work/README.zh.md)。
 
 HTTP 路由位于 `/dsh-work/api/*`，要求 `x-dsh-work: 1`；POST 要求 `application/json`、同源、请求体 ≤1 MiB。DSH 插件路由不受 DSH 自身认证保护；对外暴露 Host 前先读规范的安全章节。
 
 ## 验证（实际运行记录）
 
-L1（2026-12-29，本 checkout，Node 20.20.2）：`npm run check` 全部 JS 通过；`npm test` **166/166** 通过；`npm run test:conformance -- --reference` **15/15** 通过。套件对插件 `WorkBoardService`（内存与 `FileStore`）同样通过。
+L1（2026-12-30，本 checkout，Node 26.15.1）：`npm run check` 全部 JS 通过；`npm test` **194/194** 通过；`npm run test:conformance -- --reference` **16/16** 通过。套件对插件 `WorkBoardService`（内存与 `FileStore`）同样通过。
 
 L2：Host 测试覆盖路由 guard、action 形状、fake `sessionController` 派发与 prompt 失败恢复；本地 Node HTTP 冒烟覆盖真实请求流。插件已通过 plugin manager 安装进运行中的 DSH 0.4.1-alpha.1 `desktop` profile（`application: applied`）。
 
@@ -116,7 +121,7 @@ L3（2026-12-29，DSH 0.4.1-alpha.1 Desktop）：侧栏 **Work board** 与主面
 - 无多用户鉴权/RBAC、无远程 worker 池、无多主机看板。
 - 无 worktree 创建、无自动派发循环、无自动拆解、无 PR 验收 gate。
 - 参考插件的 HTTP API 面向 owner；agent 操作通过 DSH tools 暴露，不通过 HTTP。它不是加固服务。
-- v0.1 没有任务删除或依赖编辑操作。
+- v0.1 支持创建、更新（标题/描述/优先级/工作区/依赖）、领取、完成与取消任务，但没有任务删除操作。
 - Agent Teams/Timeline 互操作属于后续工作；目前仍是独立模型。
 
 ## 路线图

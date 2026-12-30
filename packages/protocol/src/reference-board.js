@@ -13,6 +13,7 @@ import {
   validateActor,
   validateAssignee,
   validateCreateInput,
+  validateUpdateInput,
 } from './validators.js'
 
 function isPlainObject(value) {
@@ -441,6 +442,48 @@ export function createReferenceBoard(options) {
     return buildView(task)
   }
 
+  function updateTask(taskId, options) {
+    const at = readNow()
+    expireDue(at)
+    const task = lookupTask(taskId)
+    const opts = normalizeOptions(options)
+    const actor = requireHuman(opts.actor)
+    const allowedOptions = ['actor', 'title', 'description', 'priority', 'blockedBy', 'workspace', 'expectedRevision']
+    for (const key of Object.keys(opts)) {
+      if (!allowedOptions.includes(key)) throw invalidInput(`unknown option: ${key}`)
+    }
+    const input = {}
+    for (const key of ['title', 'description', 'priority', 'blockedBy', 'workspace']) {
+      if (opts[key] !== undefined) input[key] = opts[key]
+    }
+    const inputResult = validateUpdateInput(input)
+    if (!inputResult.ok) throw validationFailure(inputResult.errors)
+    if (task.status === 'done' || task.status === 'cancelled') {
+      throw new WorkBoardError('invalid_state', `cannot update a task in status ${task.status}`)
+    }
+    const changes = {}
+    if (Object.hasOwn(input, 'title')) changes.title = input.title.trim()
+    if (Object.hasOwn(input, 'description')) changes.description = input.description
+    if (Object.hasOwn(input, 'priority')) changes.priority = input.priority
+    if (Object.hasOwn(input, 'workspace')) changes.workspace = normalizedWorkspace(input.workspace)
+    if (Object.hasOwn(input, 'blockedBy')) {
+      const blockedBy = [...input.blockedBy]
+      for (const blockerId of blockedBy) {
+        if (blockerId === task.id) throw invalidInput('a task cannot block itself')
+        if (!tasks.has(blockerId)) throw invalidInput(`unknown blocker id: ${blockerId}`)
+      }
+      if (createsCycle(task.id, blockedBy)) throw invalidInput('blockedBy would create a dependency cycle')
+      changes.blockedBy = blockedBy
+    }
+    const expected = parseExpectedRevision(opts.expectedRevision)
+    checkRevision(task, expected)
+    for (const [key, value] of Object.entries(changes)) task[key] = clone(value)
+    task.revision += 1
+    task.updatedAt = at
+    appendEvent('task.updated', task.id, undefined, actor, at, { changes: clone(changes) })
+    return buildView(task)
+  }
+
   function claimTask(taskId, options) {
     const at = readNow()
     expireDue(at)
@@ -722,6 +765,7 @@ export function createReferenceBoard(options) {
     getTask,
     listTasks,
     assignTask,
+    updateTask,
     claimTask,
     heartbeatTask,
     completeTask,

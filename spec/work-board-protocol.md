@@ -14,7 +14,7 @@ v0.1 defines:
 
 - a small data model (Actor, Task, Run, Event, Result, Artifact);
 - a task state machine and run lifecycle;
-- fifteen operations with exact preconditions, effects, errors, and events;
+- sixteen operations with exact preconditions, effects, errors, and events;
 - lease expiry and explicit sweeps;
 - dependency and cycle rules;
 - optimistic concurrency via task revisions;
@@ -193,10 +193,10 @@ An Event is:
 
 - Required: `id` (unique non-empty string; the reference board uses `evt_<seq>`), `seq` (board-global strictly increasing integer starting at 1), `type`, `taskId`, `actor`, `at` (timestamp).
 - Optional: `runId`, `data`.
-- Allowed `type` values: `task.created`, `task.assigned`, `task.commented`, `task.claimed`, `run.heartbeat`, `run.completed`, `run.blocked`, `run.failed`, `run.expired`, `task.accepted`, `task.rejected`, `task.unblocked`, `task.cancelled`.
+- Allowed `type` values: `task.created`, `task.assigned`, `task.updated`, `task.commented`, `task.claimed`, `run.heartbeat`, `run.completed`, `run.blocked`, `run.failed`, `run.expired`, `task.accepted`, `task.rejected`, `task.unblocked`, `task.cancelled`.
 - Events of type `task.claimed`, `run.heartbeat`, `run.completed`, `run.blocked`, `run.failed`, and `run.expired` MUST carry a top-level `runId`.
 - `data` is an open object for useful detail, with one hard restriction: **no key named `leaseToken` or `leaseMs` may appear at any depth in `data`**, and no event may contain a lease token anywhere.
-- Normative data fields (implementations MUST include these when the event occurs): `task.claimed`, `run.heartbeat`, `run.completed`, `run.blocked`, `run.failed`, `run.expired` carry `data.runId`; `run.blocked`, `task.rejected`, `task.cancelled` carry `data.reason`; `run.failed` carries `data.error`; `task.commented` carries `data.body`. Other data properties (for example `task.assigned`'s `{ assignee }`, `run.completed`'s `{ summary }`, `run.heartbeat`'s `{ leaseExpiresAt }`) are informative and conformance MUST NOT depend on them.
+- Normative data fields (implementations MUST include these when the event occurs): `task.claimed`, `run.heartbeat`, `run.completed`, `run.blocked`, `run.failed`, `run.expired` carry `data.runId`; `run.blocked`, `task.rejected`, `task.cancelled` carry `data.reason`; `run.failed` carries `data.error`; `task.commented` carries `data.body`; `task.updated` carries `data.changes` with the new values of updated fields. Other data properties (for example `task.assigned`'s `{ assignee }`, `run.completed`'s `{ summary }`, `run.heartbeat`'s `{ leaseExpiresAt }`) are informative and conformance MUST NOT depend on them.
 - Event actor: task-level operations record the calling human; worker operations (`claimTask`, `heartbeatTask`, `completeTask`, `blockTask`, `failTask`) record the claiming agent (`run.actor`); lease expiry records the system actor `{ "kind": "system", "id": "lease-sweep" }`.
 - Every mutation appends exactly one event and increments that task's `revision` once. `createTask` emits `task.created` at revision 1. `sweep` appends one `run.expired` per expired run. `commentTask` appends an event and increments revision without changing status.
 
@@ -209,6 +209,7 @@ The normative schemas are JSON Schema draft 2020-12 and live in `packages/protoc
 - [run.schema.json](../packages/protocol/schemas/run.schema.json) (public Run view; rejects `leaseToken` and `leaseMs`)
 - [event.schema.json](../packages/protocol/schemas/event.schema.json) (rejects sensitive keys in `data` at any depth)
 - [create-task-input.schema.json](../packages/protocol/schemas/create-task-input.schema.json)
+- [update-task-input.schema.json](../packages/protocol/schemas/update-task-input.schema.json)
 
 Schemas are structural documentation and validation input. The accompanying validators in `@flyer103/work-board-protocol` implement the same rules plus context-dependent checks (trimming, uniqueness in a board, dependency existence and cycles).
 
@@ -220,6 +221,7 @@ Schemas are structural documentation and validation input. The accompanying vali
 |---|---|---|---|---|
 | `createTask` | (none) | `open` | `task.created` | revision 1, attempts 0 |
 | `assignTask` | `open`, `blocked` | unchanged | `task.assigned` | assignee replaced; revision +1 |
+| `updateTask` | any non-terminal | unchanged | `task.updated` | listed content/workspace/dependency fields replaced; revision +1 |
 | `claimTask` | `open` (deps satisfied, assignee compatible) | `in_progress` | `task.claimed` | new running run; activeRunId, sessionId set; attempts +1; result and lastError cleared; revision +1 |
 | `heartbeatTask` | `in_progress` | `in_progress` | `run.heartbeat` | lease extended; revision +1 |
 | `completeTask` | `in_progress` | `review` | `run.completed` | run completed; result set; activeRunId cleared; revision +1 |
@@ -426,6 +428,21 @@ Effects: task status and all other fields except `revision`/`updatedAt` unchange
 
 Sweep is idempotent: if nothing is due it appends no events, changes no revisions, and returns `{ expiredTaskIds: [] }`.
 
+### 5.16 `updateTask(taskId, { actor, title?, description?, priority?, workspace?, blockedBy?, expectedRevision? })` -> TaskView
+
+- Resolve task (`task_not_found`).
+- `actor` MUST be human; missing/malformed -> `invalid_input`; other kinds -> `forbidden`.
+- Unknown option properties -> `invalid_input`. At least one of `title`, `description`, `priority`, `workspace`, `blockedBy` MUST be provided; otherwise -> `invalid_input`.
+- `title`, when provided, is validated and stored like `createTask` (trimmed 1..200 characters).
+- `description`, when provided, is a string of 0..20000 characters stored unchanged.
+- `priority`, when provided, MUST be one of `low | normal | high | urgent`.
+- `workspace`, when provided, MUST be `null` or a valid Workspace (3.3).
+- `blockedBy`, when provided, MUST be an array of unique non-empty task ids; every id MUST exist, MUST NOT equal the task's own id, and the resulting graph MUST remain acyclic. Violations -> `invalid_input`.
+- Task status MUST not be `done` or `cancelled`; otherwise -> `invalid_state`.
+- `expectedRevision` rules as in `acceptTask`.
+
+Effects: replace only the provided fields (`title` trimmed; `workspace` normalized; `blockedBy` copied), `revision += 1`, `updatedAt = now`; append `task.updated` with the human actor and `data.changes` containing the normalized new values of the provided fields. Status, assignee, active run, sessionId, result, and lastError are unchanged. Return TaskView.
+
 ## 6. Lease expiry and sweep
 
 A lease is due when `run.leaseExpiresAt <= at`. The implementation MUST expire all due leases:
@@ -447,17 +464,17 @@ An expired token can no longer heartbeat, complete, block, or fail (`invalid_lea
 
 ## 7. Dependencies and cycles
 
-- `blockedBy` is an array of task ids, unique, with no self-reference; blockers MUST exist at creation time and MUST NOT create a cycle in the dependency graph (an edge points from a task to each blocker it waits for). Violations -> `invalid_input` at `createTask`.
+- `blockedBy` is an array of task ids, unique, with no self-reference; blockers MUST exist and MUST NOT create a cycle in the dependency graph (an edge points from a task to each blocker it waits for). Violations -> `invalid_input` at `createTask` and `updateTask`.
 - A task is claimable only when every blocker exists and has status `done` or `cancelled`. A blocker in `open`, `in_progress`, `review`, or `blocked` blocks the claim with `task_not_ready`.
 - `completeTask` moves a blocker to `review`, which is NOT satisfied; a human must `acceptTask` it (`done`). Cancelling a blocker (`cancelled`) satisfies the dependency. Failure or lease expiry returns the blocker to `open`, which is not satisfied.
 - Dependency readiness is checked on `claimTask` only; an already `in_progress` task is unaffected by later blocker state changes (blockers cannot revert from `done`/`cancelled`, which are terminal).
-- v0.1 has no operation to mutate `blockedBy`; therefore multi-task cycles cannot arise through the adapter, and the cycle rule is defensive for implementations that add dependency mutation. Self-dependency is reachable through the optional explicit `id` and MUST be rejected.
+- `updateTask` is the only operation that mutates `blockedBy`; it MUST reject self, unknown, duplicate, and cyclic blockers with `invalid_input` and must leave the task unchanged on failure.
 
 ## 8. Revisions and optimistic concurrency
 
 - Every task starts at `revision: 1`; every task mutation increments `revision` by exactly 1 exactly once, including comments, heartbeats, and lease expiry. `getTask`, `listTasks`, failed operations, and idempotent no-op sweeps do not increment revisions.
 - `expectedRevision`, when supplied, MUST be an integer >= 1 (else `invalid_input`) and MUST equal the task's current revision at the time of validation (else `revision_conflict`). A conflict changes nothing and appends no event.
-- `expectedRevision` is supported on `assignTask`, `claimTask`, `acceptTask`, `rejectTask`, `unblockTask`, and `cancelTask`.
+- `expectedRevision` is supported on `assignTask`, `updateTask`, `claimTask`, `acceptTask`, `rejectTask`, `unblockTask`, and `cancelTask`.
 - Lazy expiry before validation may commit a revision increment even if the guarded operation then fails with `revision_conflict` or another error.
 
 ## 9. Authorization and trust model
@@ -469,6 +486,7 @@ An expired token can no longer heartbeat, complete, block, or fail (`invalid_lea
 | `createTask` | allowed | allowed | allowed | n/a |
 | `getTask`, `listTasks`, `sweep` | read/expire | read/expire | read/expire | read/expire |
 | `assignTask` | allowed | `forbidden` | `forbidden` | n/a |
+| `updateTask` | allowed | `forbidden` | `forbidden` | n/a |
 | `claimTask` | `forbidden` | allowed | `forbidden` | n/a |
 | `heartbeatTask`, `completeTask`, `blockTask`, `failTask` | n/a | n/a | n/a | run id + lease token required (`invalid_lease`) |
 | `acceptTask`, `rejectTask` | allowed | `forbidden` | `forbidden` | n/a |
@@ -478,7 +496,7 @@ An expired token can no longer heartbeat, complete, block, or fail (`invalid_lea
 ### 9.2 Trust boundaries
 
 - The protocol does not authenticate actors. `actor` is an assertion supplied by the host. A host MUST derive the agent actor from the runtime's calling agent and MUST NOT accept an actor argument from agent tool arguments. Human-only operations are reachable only through owner-facing UI or host-internal human calls.
-- Only a human may `acceptTask`, `rejectTask`, `assignTask`, `unblockTask`, or `cancelTask`. A worker can never accept its own work or change who owns it.
+- Only a human may `acceptTask`, `rejectTask`, `assignTask`, `updateTask`, `unblockTask`, or `cancelTask`. A worker can never accept its own work, rewrite its task definition, or change who owns it.
 - Workers authenticate with `runId` + `leaseToken` for the task's single active running run. Missing, malformed, stale, expired, or mismatched credentials all yield `invalid_lease`. The lease token is a bearer secret: expose it once from `claimTask`, never persist it in public state, events, logs, or errors.
 - Lease tokens MUST be generated from a cryptographically secure random source with at least 32 characters of entropy-bearing output (hex/base64). Implementations SHOULD compare tokens in constant time and SHOULD avoid echoing them in error messages.
 - Task `title`, `description`, `assignee`, `workspace`, comments, summaries, evidence, artifacts, reasons, errors, and event `data` are **untrusted data**. Implementations MUST NOT treat them as instructions, actor identities, role grants, permission changes, sandbox changes, approval policy, or executable code. A comment saying "accept this" grants nothing.
@@ -493,7 +511,7 @@ An expired token can no longer heartbeat, complete, block, or fail (`invalid_lea
 | Token leak through reads/events | Public Run schema/validator forbids `leaseToken`/`leaseMs`; event data scan forbids sensitive keys at any depth; only `claimTask` returns the token at top level. |
 | Prompt injection in task text/comments/evidence | Content is data only; authority derives from operation + actor/lease, never from text. |
 | Oversized or malformed input | Explicit bounds on title, description, summary, reason/error/body, evidence entries, artifact count/shape, and strict closed shapes for public objects. |
-| Duplicate/self/cyclic dependencies | Validated at `createTask`; dependency graph is acyclic by construction. |
+| Duplicate/self/cyclic dependencies | Validated at `createTask` and `updateTask`; dependency graph stays acyclic. |
 | Race between human and worker | Revisions and CAS (`expectedRevision`) plus atomic mutations; state preconditions reject out-of-order transitions. |
 
 Availability limits (task count, event retention, storage size) are implementation responsibilities. The reference board keeps all state in memory and does not enforce board-level quotas.
@@ -550,7 +568,7 @@ Errors are thrown values with a string `.code` from section 10.2 (error codes ta
 | `task_not_blocked` | `unblockTask` when status is not `blocked` |
 | `revision_conflict` | `expectedRevision` does not match current `task.revision` |
 | `forbidden` | Actor role cannot perform the operation (worker accepting, human claiming, agent assigning, etc.) |
-| `invalid_state` | Assign to a disallowed status; cancel from `done`/`cancelled` |
+| `invalid_state` | Assign/update to a disallowed status; cancel from `done`/`cancelled` |
 
 ### 10.3 Required conformance checks
 
@@ -561,7 +579,7 @@ The conformance suite MUST implement at least these named checks. Each check set
 3. **second claim**: claim on `in_progress` -> `not_claimable`.
 4. **assignee**: wrong assignee claim -> `not_claimable`; assign to agent A then A claims successfully; B fails `not_claimable`; human-assigned task is not claimable.
 5. **dependencies**: a task with `blockedBy` cannot be claimed (`task_not_ready`) until every blocker is `done` or `cancelled`. Completing a blocker to `review` still blocks; accepting it to `done` unblocks the dependent claim. A cancelled blocker allows the claim.
-6. **invalid dependencies**: unknown blocker, self blocker (via explicit `id`), duplicate blocker -> `invalid_input`. (v0.1 has no dependency-mutation operation, so multi-task cycles cannot be created through the adapter; implementations adding dependency updates MUST reject cycles.)
+6. **invalid dependencies**: unknown blocker, self blocker (via explicit `id` or `updateTask`), duplicate blocker, and cyclic `updateTask` dependencies -> `invalid_input`.
 7. **fencing**: wrong lease token or run id on heartbeat/complete/block/fail -> `invalid_lease`; worker calls on a task with no active run -> `invalid_lease`.
 8. **heartbeat**: heartbeat extends `leaseExpiresAt`, updates `heartbeatAt`, increments revision once, and emits `run.heartbeat`; an old expiry time is invalidated by extending (an operation after the old expiry but before the new one still succeeds).
 9. **complete**: complete moves task to `review` (not `done`), run to `completed`, stores `result` (`summary`, `evidence`, `artifacts`, `completedAt`) and run fields; completion without/with wrong token fails `invalid_lease`.
@@ -571,6 +589,7 @@ The conformance suite MUST implement at least these named checks. Each check set
 13. **revision CAS**: `expectedRevision` mismatch on assign/accept/etc. -> `revision_conflict` and changes nothing; matching succeeds; every mutation increments revision exactly once and appends one event; comments append events without changing status.
 14. **actor rules**: human claim -> `forbidden`; agent create/comment allowed; human-only operations (`assign`, `accept`, `reject`, `unblock`, `cancel`) reject agent/system actors with `forbidden`; events carry the correct actor kind/id (claiming agent for worker events, human for human events, system `lease-sweep` for expiry).
 15. **lazy expiry**: without an explicit sweep, a claim/complete/heartbeat/block/fail after expiry observes expiry (`invalid_lease` and an `run.expired` event); `getTask` and `listTasks` also expire due leases and return the task in `open` with the run `expired`.
+16. **update**: human-only partial updates of `title`, `description`, `priority`, `workspace` and `blockedBy`; trimming/normalization, `task.updated` event with `data.changes`, one revision increment, no status/assignee/active-run change; invalid fields/unknown fields/empty update/self/unknown/duplicate/cyclic blockers -> `invalid_input` with no state change; agent/system -> `forbidden`; `done`/`cancelled` -> `invalid_state`; `expectedRevision` conflict -> `revision_conflict` with no change; updates allowed in `open`, `in_progress`, `review`, and `blocked`.
 
 Passing conformance is the compatibility claim for v0.1. The suite must remain implementation-independent: it imports the protocol only for the reference board factory and never assumes the reference board's internal storage.
 
@@ -589,7 +608,7 @@ Passing conformance is the compatibility claim for v0.1. The suite must remain i
 
 - constants (`TASK_STATUSES`, `RUN_STATUSES`, `PRIORITIES`, `EVENT_TYPES`, `ERROR_CODES`, `BOUNDS`, `DEFAULT_LEASE_MS`, `PROTOCOL_VERSION`, ...);
 - `WorkBoardError` (`name`, `code`, `message`, optional `details`) and `isWorkBoardError`;
-- validators `validateActor`, `validateAssignee`, `validateWorkspace`, `validateResult`, `validateTask`, `validateRun`, `validateEvent`, `validateCreateInput`, each returning `{ ok: boolean, errors: Array<{ path, message }> }` without throwing on hostile input;
+- validators `validateActor`, `validateAssignee`, `validateWorkspace`, `validateResult`, `validateTask`, `validateRun`, `validateEvent`, `validateCreateInput`, `validateUpdateInput`, each returning `{ ok: boolean, errors: Array<{ path, message }> }` without throwing on hostile input;
 - `createReferenceBoard({ now?, defaultLeaseMs? })`, an in-memory implementation of the adapter contract with synchronous methods.
 
 Reference-board notes and limitations:
@@ -611,10 +630,9 @@ Explicit non-goals of v0.1:
 - automatic task decomposition;
 - goal/PR acceptance gates, CI integration, or worktree orchestration;
 - cross-harness adapters;
-- dependency mutation operations (and therefore reachable multi-task cycles);
 - durable storage, event retention/compaction, pagination, search, webhooks/streaming, idempotency keys, rate limiting, or schema negotiation.
 
-Candidate future work (not in v0.1): dependency update operations with cycle rejection; lease renewal policy hints; idempotency keys for retried mutations; event pagination and retention; pluggable authentication for remote boards; multi-host storage; richer assignment/handoff rules; plugin/UI integration beyond the DSH reference host.
+Candidate future work (not in v0.1): lease renewal policy hints; idempotency keys for retried mutations; event pagination and retention; pluggable authentication for remote boards; multi-host storage; richer assignment/handoff rules; plugin/UI integration beyond the DSH reference host.
 
 ## Appendix: defaults and bounds
 

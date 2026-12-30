@@ -9,5 +9,6 @@ export {
   validateRun,
   validateEvent,
   validateCreateInput,
+  validateUpdateInput,
 } from './validators.js'
 export { createReferenceBoard } from './reference-board.js'

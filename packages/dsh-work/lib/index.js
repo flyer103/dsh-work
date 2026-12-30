@@ -2,12 +2,14 @@ import { FileStore } from './store.js'
 import { WorkBoardService } from './service.js'
 import { createDispatcher } from './dispatcher.js'
 import { createWorkTools } from './tools.js'
+import { createReviewService, normalizeReviewAgents, validateReviewAgent } from './review.js'
 import { WorkBoardError, errorMessage, isWorkBoardError } from './errors.js'
 
 export { FileStore, defaultDataDir } from './store.js'
 export { WorkBoardService } from './service.js'
 export { createDispatcher, buildWorkerPrompt } from './dispatcher.js'
 export { createWorkTools, TOOL_NAMES } from './tools.js'
+export { createReviewService, normalizeReviewAgents, validateReviewAgent, buildReviewPrompt, parseReviewOutput } from './review.js'
 export { WorkBoardError, BoardError } from './errors.js'
 
 export const PACKAGE_NAME = '@flyer103/dsh-work'
@@ -35,6 +37,8 @@ export const STATUS_BY_CODE = Object.freeze({
   payload_too_large: 413,
   unsupported_media_type: 415,
   method_not_allowed: 405,
+  review_unavailable: 409,
+  review_running: 409,
 })
 
 function isPlainObject(value) {
@@ -163,6 +167,16 @@ function createInputFromBody(body) {
   return input
 }
 
+function updateOptionsFromBody(body) {
+  const source = isPlainObject(body.input) ? { ...body, ...body.input } : body
+  const options = { actor: humanActor() }
+  for (const key of ['title', 'description', 'priority', 'blockedBy', 'workspace']) {
+    if (Object.hasOwn(source, key) && source[key] !== undefined) options[key] = source[key]
+  }
+  if (source.expectedRevision !== undefined) options.expectedRevision = source.expectedRevision
+  return options
+}
+
 export async function listWorkspaces(ctx) {
   const registry = getService(ctx, 'workspaceRegistry')
   if (!registry || typeof registry.list !== 'function') return []
@@ -208,6 +222,10 @@ export async function performAction(host, body) {
       const view = service.assignTask(body.taskId, actionOptions(body, { assignee: body.assignee }))
       return { view }
     }
+    case 'update-task': {
+      const view = service.updateTask(body.taskId, updateOptionsFromBody(body))
+      return { view }
+    }
     case 'start-task': {
       const result = await dispatcher.startTask({
         taskId: body.taskId,
@@ -242,6 +260,42 @@ export async function performAction(host, body) {
     case 'comment-task': {
       const view = service.commentTask(body.taskId, { actor: humanActor(), body: body.body })
       return { view }
+    }
+    case 'run-review': {
+      const reviews = host.review.startReview(body.taskId, { trigger: 'manual' })
+      return { view: service.getTask(body.taskId), reviews }
+    }
+    case 'save-reviewer': {
+      const source = isPlainObject(body.reviewer) ? body.reviewer : body
+      const validated = validateReviewAgent(source, 'reviewer')
+      if (!validated.ok) throw new WorkBoardError('invalid_input', validated.error)
+      const agent = validated.agent
+      const current = host.review.listAgents()
+      let next
+      if (body.originalId !== undefined) {
+        if (typeof body.originalId !== 'string' || body.originalId.length === 0) throw new WorkBoardError('invalid_input', 'originalId must be a non-empty string')
+        if (body.originalId !== agent.id) throw new WorkBoardError('invalid_input', 'reviewer id cannot be changed')
+        const index = current.findIndex((entry) => entry.id === body.originalId)
+        if (index === -1) throw new WorkBoardError('invalid_input', 'reviewer not found: ' + body.originalId)
+        next = current.slice()
+        next[index] = agent
+      } else {
+        if (current.some((entry) => entry.id === agent.id)) throw new WorkBoardError('invalid_input', 'reviewer id already exists: ' + agent.id)
+        next = current.concat([agent])
+      }
+      service.setReviewers(next)
+      host.review.setAgents(next)
+      return { reviewers: host.review.listAgents() }
+    }
+    case 'delete-reviewer': {
+      if (typeof body.reviewerId !== 'string' || body.reviewerId.trim().length === 0) throw new WorkBoardError('invalid_input', 'reviewerId must be a non-empty string')
+      const reviewerId = body.reviewerId.trim()
+      const current = host.review.listAgents()
+      if (!current.some((entry) => entry.id === reviewerId)) throw new WorkBoardError('invalid_input', 'reviewer not found: ' + reviewerId)
+      const next = current.filter((entry) => entry.id !== reviewerId)
+      service.setReviewers(next)
+      host.review.setAgents(next)
+      return { reviewers: host.review.listAgents() }
     }
     default:
       throw new WorkBoardError('invalid_input', 'unknown action: ' + body.action)
@@ -311,15 +365,20 @@ function registerRoutes(ctx, host) {
     const tasks = service.listTasks()
     const stats = service.stats()
     const workspaces = await listWorkspaces(ctx)
-    sendJson(res, 200, {
-      ok: true,
-      state: {
-        board: { name: host.boardName, stats },
-        tasks,
-        workspaces,
-        serverTime: Math.trunc(host.now()),
-      },
-    })
+    const state = {
+      board: { name: host.boardName, stats },
+      tasks,
+      workspaces,
+      serverTime: Math.trunc(host.now()),
+    }
+    const reviews = {}
+    for (const review of service.listReviews()) {
+      if (!Array.isArray(reviews[review.taskId])) reviews[review.taskId] = []
+      reviews[review.taskId].push(review)
+    }
+    state.reviewAgents = host.review.listAgents()
+    state.reviews = reviews
+    sendJson(res, 200, { ok: true, state })
   })
   registerRoute(ctx, webServer, ROUTE_PREFIX + 'state', stateHandler)
 
@@ -328,7 +387,8 @@ function registerRoutes(ctx, host) {
     const taskId = url.searchParams.get('taskId')
     if (taskId === null || taskId.length === 0) throw new WorkBoardError('invalid_input', 'taskId query parameter is required')
     const view = service.getTask(taskId)
-    sendJson(res, 200, { ok: true, view })
+    const payload = { ok: true, view, reviews: service.getReviews(taskId) }
+    sendJson(res, 200, payload)
   })
   registerRoute(ctx, webServer, ROUTE_PREFIX + 'task', taskHandler)
 
@@ -383,6 +443,7 @@ export function createHost(ctx, config = {}) {
   const sweepMs = positiveNumber(cfg.sweepMs, DEFAULT_SWEEP_MS)
   const promptTimeoutMs = cfg.promptTimeoutMs === 0 ? 0 : positiveNumber(cfg.promptTimeoutMs, DEFAULT_PROMPT_TIMEOUT_MS)
   const boardName = typeof cfg.boardName === 'string' && cfg.boardName.trim().length > 0 ? cfg.boardName.trim() : DEFAULT_BOARD_NAME
+  const configReviewAgents = normalizeReviewAgents(cfg.reviewAgents, (message) => warn(ctx, '[dsh-work] review config: ' + message))
   const store = new FileStore(dataDir === undefined ? {} : { dataDir })
   const service = new WorkBoardService({ store, now, defaultLeaseMs: leaseMs })
   const dispatcher = createDispatcher({
@@ -390,8 +451,28 @@ export function createHost(ctx, config = {}) {
     getSessionController: () => getService(ctx, 'sessionController'),
     promptTimeoutMs,
   })
+  const storedReviewers = service.getReviewers()
+  const review = createReviewService({ service, agents: storedReviewers !== null ? storedReviewers : configReviewAgents, now })
+  service.setReviewHooks({
+    onReviewEntered: (payload) => {
+      if (!review.hasAgents()) return
+      try {
+        review.startReview(payload.taskId, { trigger: 'auto' })
+      } catch (error) {
+        warn(ctx, '[dsh-work] auto review failed: ' + errorMessage(error))
+      }
+    },
+    onReviewLeft: (payload) => {
+      review.cancelTask(payload.taskId)
+    },
+  })
   const tools = createWorkTools({ service })
-  const host = { store, service, dispatcher, tools, boardName, sweepMs, leaseMs, now }
+  const host = { store, service, dispatcher, review, tools, boardName, sweepMs, leaseMs, now, get reviewAgents() { return review.listAgents() } }
+  try {
+    runEffect(ctx, () => () => review.dispose(), 'dsh-work: review processes')
+  } catch (error) {
+    warn(ctx, '[dsh-work] review cleanup not registered: ' + errorMessage(error))
+  }
   registerRoutes(ctx, host)
   registerTools(ctx, host)
   startLeaseSweeper(ctx, host)

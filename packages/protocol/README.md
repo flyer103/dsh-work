@@ -10,9 +10,9 @@ Work Board Protocol v0.1: constants, validators, JSON Schemas, and a zero-depend
 |---|---|
 | `createReferenceBoard({ now?, defaultLeaseMs? })` | In-memory implementation of the Work Board adapter contract (task/run/lease/event state machine, dependencies, CAS, leasing). Methods are synchronous and safe to `await`. |
 | `WorkBoardError`, `isWorkBoardError` | Error type with string `.code` matching the spec's error table and a message. |
-| `validateActor`, `validateAssignee`, `validateWorkspace`, `validateResult`, `validateTask`, `validateRun`, `validateEvent`, `validateCreateInput` | Pure shape validators returning `{ ok, errors: [{ path, message }] }`; they never throw on hostile input. |
+| `validateActor`, `validateAssignee`, `validateWorkspace`, `validateResult`, `validateTask`, `validateRun`, `validateEvent`, `validateCreateInput`, `validateUpdateInput` | Pure shape validators returning `{ ok, errors: [{ path, message }] }`; they never throw on hostile input. |
 | `TASK_STATUSES`, `RUN_STATUSES`, `PRIORITIES`, `ACTOR_KINDS`, `ASSIGNEE_KINDS`, `EVENT_TYPES`, `RUN_EVENT_TYPES`, `ERROR_CODES`, `BOUNDS`, `DEFAULT_LEASE_MS`, `MIN_LEASE_TOKEN_LENGTH`, `EXPLICIT_TASK_ID_PATTERN`, `PROTOCOL_VERSION`, ... | Constants and documented bounds. |
-| `schemas/*.schema.json` | JSON Schema draft 2020-12 for actor, task, public run, event, and create-task input. Exported as `@flyer103/work-board-protocol/schemas/<name>`. |
+| `schemas/*.schema.json` | JSON Schema draft 2020-12 for actor, task, public run, event, create-task input, and update-task input. Exported as `@flyer103/work-board-protocol/schemas/<name>`. |
 
 Node 20+ ESM. No third-party dependencies, no build step. The board is in memory only.
 
@@ -58,7 +58,7 @@ Notes:
 
 - `claimTask` returns `leaseToken` at the top level and nowhere else. Public runs, task views, task lists, and events never contain `leaseToken` or `leaseMs`.
 - Worker calls (`heartbeatTask`, `completeTask`, `blockTask`, `failTask`) require the active `runId` and matching `leaseToken`; stale or expired tokens fail with `invalid_lease`.
-- Only a human actor may `assignTask`, `acceptTask`, `rejectTask`, `unblockTask`, `cancelTask`; only an agent can claim.
+- Only a human actor may `assignTask`, `updateTask`, `acceptTask`, `rejectTask`, `unblockTask`, `cancelTask`; only an agent can claim. `updateTask` partially updates title, description, priority, workspace, and `blockedBy` (with cycle rejection).
 - Due leases are expired lazily before every operation. `sweep(at?)` expires deterministically with an explicit timestamp, which is how tests avoid sleeps.
 - A worker `completeTask` moves the task to `review`; only a human `acceptTask` moves it to `done`.
 
@@ -91,6 +91,6 @@ Conformance is the compatibility claim; the reference board is the executable re
 - No remote transport, multi-user identity, or multi-host storage; actors are host-asserted.
 - Board-level quotas (task/event count) are not enforced; per-field bounds are enforced.
 - Event `data` is an open bag (except sensitive keys); conformance only relies on the fields the spec marks normative.
-- Explicit task ids are supported for imports and self-dependency tests; the reference board does not implement task deletion or dependency mutation, so multi-task cycles are unreachable through v0.1 operations.
+- Explicit task ids are supported for imports and self-dependency tests; the reference board does not implement task deletion.
 - `now` and `sweep(at)` trust the caller's clock; skew handling and timer scheduling belong to the host.
 - TypeScript declarations are not shipped; the API is plain ESM JavaScript.

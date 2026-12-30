@@ -7,6 +7,7 @@ export const REQUIRED_ADAPTER_METHODS = Object.freeze([
   'getTask',
   'listTasks',
   'assignTask',
+  'updateTask',
   'claimTask',
   'heartbeatTask',
   'completeTask',
@@ -36,6 +37,7 @@ export const CONFORMANCE_TEST_NAMES = Object.freeze([
   'revision CAS, one revision per mutation and comment events',
   'actor rules and event actors',
   'lease expiry is applied lazily by reads and operations',
+  'update: partial content, dependencies, validation, terminal state and CAS',
 ])
 
 export const DEFAULT_ACTORS = Object.freeze({
@@ -52,6 +54,7 @@ const ACTOR_KINDS = Object.freeze(['human', 'agent', 'system'])
 const EVENT_TYPES = Object.freeze([
   'task.created',
   'task.assigned',
+  'task.updated',
   'task.commented',
   'task.claimed',
   'run.heartbeat',
@@ -1589,6 +1592,154 @@ async function checkActorRules(ctx) {
   }
 }
 
+async function checkUpdateTask(ctx) {
+  const { adapter, human, agentA, leaseMs } = ctx
+  const systemActor = { kind: 'system', id: 'system-conformance' }
+  const blockerA = await adapter.createTask({ title: 'Update blocker A' }, { actor: human })
+  const blockerB = await adapter.createTask({ title: 'Update blocker B' }, { actor: human })
+  const created = await adapter.createTask({ title: 'Update before', description: 'old', priority: 'low' }, { actor: human })
+
+  const updated = await adapter.updateTask(created.task.id, {
+    actor: human,
+    title: '  Update after  ',
+    description: 'new description',
+    priority: 'urgent',
+    workspace: { workspaceId: 'ws-update', cwd: '/tmp/update' },
+    blockedBy: [blockerA.task.id],
+  })
+  assertCleanView(updated, 'updateTask full view')
+  const updateEvent = assertMutation(created, updated, 'task.updated', 'updateTask full')
+  actorMatches(updateEvent.actor, human, 'task.updated event actor')
+  assertEqual(updated.task.title, 'Update after', 'updateTask trims title')
+  assertEqual(updated.task.description, 'new description', 'updateTask description')
+  assertEqual(updated.task.priority, 'urgent', 'updateTask priority')
+  assertEqual(updated.task.workspace && updated.task.workspace.workspaceId, 'ws-update', 'updateTask workspace.workspaceId')
+  assertEqual(updated.task.workspace && updated.task.workspace.cwd, '/tmp/update', 'updateTask workspace.cwd')
+  assertEqual(updated.task.blockedBy.length, 1, 'updateTask blockedBy length')
+  assertEqual(updated.task.blockedBy[0], blockerA.task.id, 'updateTask blockedBy entry')
+  assert(updateEvent.data && updateEvent.data.changes && typeof updateEvent.data.changes === 'object', 'task.updated event must carry data.changes')
+  assertEqual(updateEvent.data.changes.title, 'Update after', 'task.updated data.changes.title')
+
+  const partial = await adapter.updateTask(created.task.id, { actor: human, priority: 'high' })
+  assertCleanView(partial, 'updateTask partial view')
+  assertMutation(updated, partial, 'task.updated', 'updateTask partial')
+  assertEqual(partial.task.title, 'Update after', 'partial update keeps title')
+  assertEqual(partial.task.description, 'new description', 'partial update keeps description')
+  assertEqual(partial.task.priority, 'high', 'partial update changes priority')
+  assertEqual(partial.task.blockedBy[0], blockerA.task.id, 'partial update keeps blockedBy')
+
+  const cleared = await adapter.updateTask(created.task.id, { actor: human, workspace: null, blockedBy: [] })
+  assertCleanView(cleared, 'updateTask clear view')
+  assertMutation(partial, cleared, 'task.updated', 'updateTask clear')
+  assertEqual(cleared.task.workspace, null, 'updateTask clears workspace')
+  assertEqual(cleared.task.blockedBy.length, 0, 'updateTask clears blockedBy')
+
+  const badInputs = [
+    ['empty update', {}],
+    ['unknown field', { status: 'done' }],
+    ['empty title', { title: '' }],
+    ['whitespace title', { title: '   ' }],
+    ['long title', { title: 't'.repeat(201) }],
+    ['non-string title', { title: 5 }],
+    ['non-string description', { description: 5 }],
+    ['long description', { description: 'd'.repeat(20001) }],
+    ['invalid priority', { priority: 'critical' }],
+    ['non-array blockedBy', { blockedBy: 'task_a' }],
+    ['non-string blockedBy entry', { blockedBy: [5] }],
+    ['duplicate blockedBy', { blockedBy: [blockerA.task.id, blockerA.task.id] }],
+    ['unknown blockedBy', { blockedBy: ['task_conformance_missing_update_blocker'] }],
+    ['self blockedBy', { blockedBy: [created.task.id] }],
+    ['invalid workspace', { workspace: { cwd: 5 } }],
+    ['unknown workspace field', { workspace: { other: 'x' } }],
+  ]
+  for (const [label, input] of badInputs) {
+    await expectCode(() => adapter.updateTask(created.task.id, { actor: human, ...input }), 'invalid_input', 'updateTask ' + label)
+  }
+  const cycleA = await adapter.createTask({ title: 'Cycle A' }, { actor: human })
+  const cycleB = await adapter.createTask({ title: 'Cycle B', blockedBy: [cycleA.task.id] }, { actor: human })
+  await expectCode(
+    () => adapter.updateTask(cycleA.task.id, { actor: human, blockedBy: [cycleB.task.id] }),
+    'invalid_input',
+    'updateTask cycle',
+  )
+  await expectCode(
+    () => adapter.updateTask(cycleA.task.id, { title: 'No actor' }),
+    'invalid_input',
+    'updateTask missing actor',
+  )
+  await expectCode(
+    () => adapter.updateTask(created.task.id, { actor: { kind: 'robot', id: 'r' }, title: 'Bad actor' }),
+    'invalid_input',
+    'updateTask malformed actor',
+  )
+  await expectCode(
+    () => adapter.updateTask(created.task.id, { actor: agentA, title: 'Agent edit' }),
+    'forbidden',
+    'updateTask agent actor',
+  )
+  await expectCode(
+    () => adapter.updateTask(created.task.id, { actor: systemActor, title: 'System edit' }),
+    'forbidden',
+    'updateTask system actor',
+  )
+  await expectCode(
+    () => adapter.updateTask('task_conformance_missing_update_target', { actor: human, title: 'Missing' }),
+    'task_not_found',
+    'updateTask unknown task',
+  )
+  const afterFailures = await adapter.getTask(created.task.id)
+  assertEqual(afterFailures.task.revision, cleared.task.revision, 'failed updateTask calls must not change revision')
+  assertEqual(afterFailures.events.length, cleared.events.length, 'failed updateTask calls must not append events')
+  assertEqual(afterFailures.task.title, 'Update after', 'failed updateTask calls must not change title')
+
+  await expectCode(
+    () => adapter.updateTask(created.task.id, { actor: human, title: 'Stale CAS', expectedRevision: cleared.task.revision + 5 }),
+    'revision_conflict',
+    'updateTask expectedRevision mismatch',
+  )
+  const afterConflict = await adapter.getTask(created.task.id)
+  assertEqual(afterConflict.task.revision, cleared.task.revision, 'updateTask conflict must not change revision')
+  assertEqual(afterConflict.task.title, 'Update after', 'updateTask conflict must not change title')
+  const casUpdated = await adapter.updateTask(created.task.id, {
+    actor: human,
+    title: 'CAS applied',
+    expectedRevision: cleared.task.revision,
+  })
+  assertCleanView(casUpdated, 'updateTask CAS view')
+  assertMutation(cleared, casUpdated, 'task.updated', 'updateTask matching expectedRevision')
+  assertEqual(casUpdated.task.title, 'CAS applied', 'updateTask CAS title')
+
+  const active = await createAndClaim(ctx, 'Update in progress', { leaseMs })
+  const activeUpdated = await adapter.updateTask(active.taskId, { actor: human, title: 'Updated while active' })
+  assertCleanView(activeUpdated, 'updateTask in_progress view')
+  assertMutation(active.claimView, activeUpdated, 'task.updated', 'updateTask in_progress')
+  assertEqual(activeUpdated.task.status, 'in_progress', 'updateTask keeps in_progress status')
+  assertEqual(activeUpdated.task.activeRunId, active.runId, 'updateTask keeps activeRunId')
+  const completed = await adapter.completeTask(active.taskId, {
+    runId: active.runId,
+    leaseToken: active.token,
+    summary: 'done',
+  })
+  const reviewUpdated = await adapter.updateTask(active.taskId, { actor: human, description: 'Updated in review' })
+  assertCleanView(reviewUpdated, 'updateTask review view')
+  assertMutation(completed, reviewUpdated, 'task.updated', 'updateTask review')
+  assertEqual(reviewUpdated.task.status, 'review', 'updateTask keeps review status')
+  const done = await adapter.acceptTask(active.taskId, { actor: human })
+  await expectCode(
+    () => adapter.updateTask(active.taskId, { actor: human, title: 'Terminal edit' }),
+    'invalid_state',
+    'updateTask done task',
+  )
+  const cancelled = await adapter.cancelTask(created.task.id, { actor: human })
+  await expectCode(
+    () => adapter.updateTask(created.task.id, { actor: human, title: 'Cancelled edit' }),
+    'invalid_state',
+    'updateTask cancelled task',
+  )
+  assertEqual(cancelled.task.status, 'cancelled', 'cancel for updateTask terminal check')
+  assertEqual(done.task.status, 'done', 'accept for updateTask terminal check')
+}
+
 async function checkLazyExpiry(ctx) {
   const { adapter, agentA, leaseMs } = ctx
   const lazyLease = 25
@@ -1705,6 +1856,7 @@ const CHECKS = [
   { name: CONFORMANCE_TEST_NAMES[12], run: checkRevisionCas },
   { name: CONFORMANCE_TEST_NAMES[13], run: checkActorRules },
   { name: CONFORMANCE_TEST_NAMES[14], run: checkLazyExpiry },
+  { name: CONFORMANCE_TEST_NAMES[15], run: checkUpdateTask },
 ]
 
 export async function runConformance(adapter, options) {

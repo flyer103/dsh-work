@@ -25,9 +25,9 @@ test('CLI --reference --json exits 0 with machine-readable results', () => {
   assert.equal(run.status, 0, run.stderr)
   const parsed = JSON.parse(run.stdout)
   assert.equal(parsed.ok, true)
-  assert.equal(parsed.passed, 15)
+  assert.equal(parsed.passed, 16)
   assert.equal(parsed.failed, 0)
-  assert.equal(parsed.tests.length, 15)
+  assert.equal(parsed.tests.length, 16)
   assert.deepEqual(parsed.tests.map((entry) => entry.name), [...CONFORMANCE_TEST_NAMES])
   for (const entry of parsed.tests) {
     assert.equal(entry.ok, true)
@@ -42,7 +42,8 @@ test('CLI --reference prints human-readable output and exits 0', () => {
   assert.match(run.stdout, /Work Board Protocol conformance/)
   assert.match(run.stdout, /PASS\s+01\s+create:/)
   assert.match(run.stdout, /PASS\s+15\s+lease expiry is applied lazily/)
-  assert.match(run.stdout, /Result: 15 passed, 0 failed, 15 total - PASS/)
+  assert.match(run.stdout, /PASS\s+16\s+update: partial content/)
+  assert.match(run.stdout, /Result: 16 passed, 0 failed, 16 total - PASS/)
 })
 
 test('CLI --reference honors --lease-ms', () => {
@@ -61,7 +62,7 @@ test('CLI --adapter loads a createAdapter factory export', () => {
   assert.equal(run.status, 0, run.stderr)
   const parsed = JSON.parse(run.stdout)
   assert.equal(parsed.ok, true)
-  assert.equal(parsed.passed, 15)
+  assert.equal(parsed.passed, 16)
 })
 
 test('CLI --adapter loads a default adapter object export', () => {
@@ -69,7 +70,7 @@ test('CLI --adapter loads a default adapter object export', () => {
   assert.equal(run.status, 0, run.stderr)
   const parsed = JSON.parse(run.stdout)
   assert.equal(parsed.ok, true)
-  assert.equal(parsed.passed, 15)
+  assert.equal(parsed.passed, 16)
 })
 
 test('CLI exits 1 when a broken adapter fails a check (--json)', () => {
@@ -77,7 +78,7 @@ test('CLI exits 1 when a broken adapter fails a check (--json)', () => {
   assert.equal(run.status, 1)
   const parsed = JSON.parse(run.stdout)
   assert.equal(parsed.ok, false)
-  assert.equal(parsed.passed + parsed.failed, 15)
+  assert.equal(parsed.passed + parsed.failed, 16)
   const heartbeat = parsed.tests.find((entry) => entry.name === CONFORMANCE_TEST_NAMES[7])
   assert.equal(heartbeat.ok, false)
   assert.equal(typeof heartbeat.error, 'string')

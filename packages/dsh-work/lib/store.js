@@ -2,6 +2,7 @@ import { closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rm
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { randomBytes } from 'node:crypto'
+import { normalizeReviewAgent } from './review.js'
 
 export const STATE_VERSION = 1
 export const DEFAULT_FILE_NAME = 'board.json'
@@ -11,6 +12,8 @@ const PRIORITIES = ['low', 'normal', 'high', 'urgent']
 const ASSIGNEE_KINDS = ['unassigned', 'agent', 'session', 'human']
 const ACTOR_KINDS = ['human', 'agent', 'system']
 const RUN_STATUSES = ['running', 'completed', 'blocked', 'failed', 'expired', 'cancelled']
+export const REVIEW_STATUSES = Object.freeze(['running', 'completed', 'failed', 'timeout', 'cancelled'])
+export const REVIEW_VERDICTS = Object.freeze(['pass', 'fail', 'unknown'])
 
 function isPlainObject(value) {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return false
@@ -144,6 +147,27 @@ function normalizeEvent(raw) {
   return event
 }
 
+function normalizeReview(id, raw) {
+  const startedAt = finiteNumber(raw.startedAt, 0)
+  return {
+    id,
+    taskId: typeof raw.taskId === 'string' ? raw.taskId : '',
+    resultCompletedAt: finiteNumber(raw.resultCompletedAt, 0),
+    reviewerId: typeof raw.reviewerId === 'string' ? raw.reviewerId : '',
+    reviewerName: typeof raw.reviewerName === 'string' ? raw.reviewerName : '',
+    kind: raw.kind === 'remote' ? 'remote' : 'local',
+    trigger: raw.trigger === 'manual' ? 'manual' : 'auto',
+    status: REVIEW_STATUSES.includes(raw.status) ? raw.status : 'failed',
+    verdict: REVIEW_VERDICTS.includes(raw.verdict) ? raw.verdict : null,
+    summary: typeof raw.summary === 'string' ? raw.summary : '',
+    output: typeof raw.output === 'string' ? raw.output : '',
+    exitCode: typeof raw.exitCode === 'number' && Number.isInteger(raw.exitCode) ? raw.exitCode : null,
+    error: typeof raw.error === 'string' ? raw.error : null,
+    startedAt,
+    endedAt: typeof raw.endedAt === 'number' && Number.isFinite(raw.endedAt) ? raw.endedAt : null,
+  }
+}
+
 export function normalizeState(raw) {
   const state = emptyState()
   if (!isPlainObject(raw)) return state
@@ -163,6 +187,24 @@ export function normalizeState(raw) {
       .map((event) => normalizeEvent(event))
       .sort((a, b) => a.seq - b.seq)
     state.events = events
+  }
+  if (isPlainObject(raw.reviews)) {
+    const reviews = {}
+    for (const [id, review] of Object.entries(raw.reviews)) {
+      if (id.length > 0 && isPlainObject(review)) reviews[id] = normalizeReview(id, review)
+    }
+    if (Object.keys(reviews).length > 0) state.reviews = reviews
+  }
+  if (Array.isArray(raw.reviewers)) {
+    const reviewers = []
+    const seen = new Set()
+    for (let index = 0; index < raw.reviewers.length; index += 1) {
+      const agent = normalizeReviewAgent(raw.reviewers[index], 'reviewers[' + index + ']', () => {})
+      if (!agent || seen.has(agent.id)) continue
+      seen.add(agent.id)
+      reviewers.push(agent)
+    }
+    state.reviewers = reviewers
   }
   let maxSeq = 0
   for (const event of state.events) if (event.seq > maxSeq) maxSeq = event.seq

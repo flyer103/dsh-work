@@ -31,7 +31,7 @@ The reference plugin runs a local DSH worker lane: a task can be started in a ne
 |---|---|---|
 | [`spec/`](spec/work-board-protocol.md) | — | Normative Work Board Protocol v0.1 |
 | [`packages/protocol/`](packages/protocol/README.md) | `@flyer103/work-board-protocol` | Constants, validators, JSON Schemas, in-memory reference board |
-| [`packages/conformance/`](packages/conformance/README.md) | `@flyer103/work-board-conformance` | Adapter contract, 15-check suite, CLI |
+| [`packages/conformance/`](packages/conformance/README.md) | `@flyer103/work-board-conformance` | Adapter contract, 16-check suite, CLI |
 | [`packages/dsh-work/`](packages/dsh-work/README.md) | `@flyer103/dsh-work` | Standalone DSH Host + Client plugin |
 
 **Decision:** one repository for now, three independently publishable npm packages.
@@ -59,7 +59,7 @@ Run the conformance suite against any implementation:
 npx work-board-conformance --adapter ./my-board-adapter.mjs --json
 ```
 
-The adapter interface and all 15 checks are in the [spec](spec/work-board-protocol.md) and [`packages/conformance`](packages/conformance/README.md).
+The adapter interface and all 16 checks are in the [spec](spec/work-board-protocol.md) and [`packages/conformance`](packages/conformance/README.md).
 
 ## Reference plugin: `@flyer103/dsh-work`
 
@@ -84,6 +84,8 @@ A typical round trip:
 3. The worker uses `work_list`, `work_get`, `work_claim`, `work_heartbeat`, `work_complete`, `work_block`, `work_fail`, `work_comment`.
 4. The task enters **review**. A human clicks **Accept** or **Reject** in the board UI. Agents cannot accept; there is no `work_accept` tool.
 
+Humans can edit a non-terminal task's title, description, priority, workspace, and dependencies from **Edit task…** in the task detail. The corresponding `update-task` action is human-only and records a `task.updated` event with the changed fields.
+
 Any agent session can self-claim an unassigned open task with `work_claim` when its dependencies are `done` or `cancelled`. A task assigned to an agent/session id can only be claimed by that id.
 
 ### Host configuration
@@ -97,12 +99,15 @@ The plugin reads optional fields from its bundle row config:
 | `sweepMs` | `5000` | lease sweep interval |
 | `promptTimeoutMs` | `60000` | timeout for admitting a prompt to a Session |
 | `boardName` | `Work Board` | display name in the UI |
+| `reviewAgents` | `[]` | local/remote CLI review agents run when a task enters review |
+
+Reviewers can be configured either in `reviewAgents` (initial seed) or directly in the Work board **Reviewers** dialog (persisted in `board.json`, applied immediately). Entering **review** runs the configured local commands or remote `ssh` commands with a review prompt on stdin; the task detail also has a **Run agent review** button. Reviews are advisory: they are stored separately from protocol Tasks/Runs/Events and never block human Accept or Reject. See the [plugin README](packages/dsh-work/README.md#agent-reviews) for the config shape and output markers.
 
 HTTP routes live under `/dsh-work/api/*` and require `x-dsh-work: 1`; POSTs require `application/json` and same-Origin, with a 1 MiB body limit. DSH plugin routes are not covered by DSH's own authentication; see the security section of the spec before exposing a Host.
 
 ## Verification (actual runs)
 
-L1, 2026-12-29 on this checkout with Node 20.20.2: `npm run check` passed for every JS file; `npm test` passed **166/166**; `npm run test:conformance -- --reference` passed **15/15**. The suite also passes against the plugin's `WorkBoardService` (in-memory and `FileStore`).
+L1, 2026-12-30 on this checkout with Node 26.15.1: `npm run check` passed for every JS file; `npm test` passed **194/194**; `npm run test:conformance -- --reference` passed **16/16**. The suite also passes against the plugin's `WorkBoardService` (in-memory and `FileStore`).
 
 L2: Host tests cover the route guard, action shapes, fake `sessionController` dispatch and prompt-failure recovery; a local Node HTTP smoke covered real request streams. The plugin was installed into the running DSH 0.4.1-alpha.1 `desktop` profile with the plugin manager (`application: applied`).
 
@@ -116,7 +121,7 @@ L3, 2026-12-29, DSH 0.4.1-alpha.1 Desktop: the **Work board** sidebar entry and 
 - No multi-user authentication/RBAC, no remote worker pool, no multi-host board.
 - No worktree creation, no auto-dispatch loop, no automatic task decomposition, no PR acceptance gate.
 - The reference plugin's HTTP API is owner-facing and local; agent-only operations are exposed through DSH tools, not HTTP. It is not a hardened service.
-- Tasks can be created/claimed/completed/cancelled; there is no delete or dependency-edit operation in v0.1.
+- Tasks can be created, updated (title/description/priority/workspace/dependencies), claimed, completed, and cancelled; there is no delete operation in v0.1.
 - Agent Teams and Timeline interoperability are future work; they remain separate models for now.
 
 ## Roadmap

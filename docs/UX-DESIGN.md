@@ -92,13 +92,13 @@ Every status exposes at most **one primary action**. Secondary actions are text 
 |---|---|---|---|
 | `open`, unassigned | **Run in new session** | Run in existing session… (reveals session-id field) | Assign… (reveals kind/id form), Cancel task… |
 | `open`, assigned to agent/session | **Run in assigned session** (uses the assignee id) | Run in existing session… | Assign…, Cancel task… |
-| `open`, assigned to human | — (show assigned-to-human note) | — | Assign…, Cancel task… |
-| `in_progress` | — (show the active run + Copy session id) | — | Cancel task… |
-| `review` | **Accept** | Reject… (reveals reason field + Reject task) | — |
-| `blocked` | **Unblock** | — | Cancel task… |
+| `open`, assigned to human | — (show assigned-to-human note) | — | Edit task…, Assign…, Cancel task… |
+| `in_progress` | — (show the active run + Copy session id) | — | Edit task…, Cancel task… |
+| `review` | **Accept** | Reject… (reveals reason field + Reject task) | Edit task… |
+| `blocked` | **Unblock** | — | Edit task…, Cancel task… |
 | `done` / `cancelled` | — | — | — |
 
-`Run in new session` and `Run in assigned session` use the existing `start-task` payloads. `Assign…` keeps the existing `assign-task` payload and includes the **Unassigned** option; the UI must never dead-end an assigned task that the user wants to run in a new session. `Cancel task…` opens an inline confirmation (`Keep task` / `Cancel task`); confirm is a destructive action. The existing `actionsForStatus`/`capabilities` helper contract remains available for tests and maps to the full set of allowed actions, even when the UI progressively reveals them.
+`Run in new session` and `Run in assigned session` use the existing `start-task` payloads. `Edit task…` reveals an inline form for title, description, priority, workspace, and comma-separated `blockedBy` ids and submits `update-task`. `Assign…` keeps the existing `assign-task` payload and includes the **Unassigned** option; the UI must never dead-end an assigned task that the user wants to run in a new session. `Cancel task…` opens an inline confirmation (`Keep task` / `Cancel task`); confirm is a destructive action. The existing `actionsForStatus`/`capabilities` helper contract remains available for tests and maps to the full set of allowed actions, even when the UI progressively reveals them.
 
 After a successful action the state and the open inspector refresh:
 
@@ -171,6 +171,6 @@ Drag-and-drop between lanes, inline title editing, comments composer, search, mu
 
 Implemented in `packages/dsh-work/lib/client.js`; helper/source tests in `packages/dsh-work/test/client.test.mjs`; user guide in `packages/dsh-work/docs/DETAIL.md`.
 
-- L1: `npm run check` passed; `npm test` passed **170/170** (13 client tests); `npm run test:conformance -- --reference` passed 15/15.
+- L1: `npm run check` passed; `npm test` passed **194/194** (17 client tests); `npm run test:conformance -- --reference` passed 16/16.
 - L3, DSH 0.4.1-alpha.1 Desktop, dark theme, 1728×1084 window: the Active default shows four lanes (or the filter-aware empty state with **View completed**); Completed shows Done/Cancelled; opening the inspector keeps the lanes stable beside it instead of reflowing; the **New task** sheet opens with the title field focused, and Escape closes it and returns focus to **New task**; the task inspector shows Description, Run and the copied session id area as designed.
 - Not verified in the live browser: widths 1100/800/560 and light theme (CSS breakpoints and tappable targets are covered by the design contract/source tests only); real screen-reader output, clipboard permission behavior, and the open/review/blocked action flows on a live task (primary action and progressive-disclosure helpers are covered by client tests).

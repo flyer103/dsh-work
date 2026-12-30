@@ -1,6 +1,6 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { WorkBoardError } from './errors.js'
-import { normalizeState } from './store.js'
+import { normalizeState, REVIEW_STATUSES, REVIEW_VERDICTS } from './store.js'
 
 export { WorkBoardError, BoardError } from './errors.js'
 
@@ -25,6 +25,9 @@ export const BOUNDS = Object.freeze({
   bodyMax: 4000,
   evidenceEntryMax: 4000,
   maxArtifacts: 100,
+  reviewOutputMax: 20000,
+  reviewSummaryMax: 4000,
+  reviewErrorMax: 4000,
 })
 
 function fail(code, message) {
@@ -256,6 +259,7 @@ export class WorkBoardService {
       ? opts.defaultLeaseMs
       : DEFAULT_LEASE_MS
     this._state = normalizeState(this.store.load())
+    this._reviewHooks = {}
   }
 
   _now() {
@@ -365,6 +369,163 @@ export class WorkBoardService {
     }
   }
 
+  setReviewHooks(hooks) {
+    this._reviewHooks = isPlainObject(hooks) ? { ...hooks } : {}
+  }
+
+  _notifyReview(name, payload) {
+    const hook = this._reviewHooks && this._reviewHooks[name]
+    if (typeof hook !== 'function') return
+    try {
+      const result = hook(payload)
+      if (result && typeof result.then === 'function') result.then(undefined, () => {})
+    } catch {
+    }
+  }
+
+  _reviewRecords() {
+    return isPlainObject(this._state.reviews) ? this._state.reviews : {}
+  }
+
+  addReview(input) {
+    const at = this._now()
+    if (!isPlainObject(input)) fail('invalid_input', 'review input must be a plain object')
+    if (!isNonEmptyString(input.taskId)) fail('invalid_input', 'taskId must be a non-empty string')
+    const task = this._state.tasks[input.taskId]
+    if (!task) fail('task_not_found', 'task not found: ' + input.taskId)
+    return this._mutate(() => {
+      if (!isPlainObject(this._state.reviews)) this._state.reviews = {}
+      let id
+      while (true) {
+        id = 'rev_' + randomBytes(12).toString('hex')
+        if (!Object.hasOwn(this._state.reviews, id)) break
+      }
+      const record = {
+        id,
+        taskId: input.taskId,
+        resultCompletedAt: typeof input.resultCompletedAt === 'number' && Number.isFinite(input.resultCompletedAt) ? input.resultCompletedAt : 0,
+        reviewerId: typeof input.reviewerId === 'string' ? input.reviewerId : '',
+        reviewerName: typeof input.reviewerName === 'string' ? input.reviewerName : '',
+        kind: input.kind === 'remote' ? 'remote' : 'local',
+        trigger: input.trigger === 'manual' ? 'manual' : 'auto',
+        status: 'running',
+        verdict: null,
+        summary: '',
+        output: '',
+        exitCode: null,
+        error: null,
+        startedAt: at,
+        endedAt: null,
+      }
+      this._state.reviews[id] = record
+      return clone(record)
+    })
+  }
+
+  updateReview(reviewId, patch) {
+    const at = this._now()
+    if (!isNonEmptyString(reviewId)) fail('invalid_input', 'reviewId must be a non-empty string')
+    if (!isPlainObject(patch)) fail('invalid_input', 'patch must be a plain object')
+    const reviews = this._reviewRecords()
+    const record = reviews[reviewId]
+    if (!record) fail('invalid_input', 'review not found: ' + reviewId)
+    return this._mutate(() => {
+      if (typeof patch.status === 'string' && REVIEW_STATUSES.includes(patch.status)) record.status = patch.status
+      if (patch.verdict === null || (typeof patch.verdict === 'string' && REVIEW_VERDICTS.includes(patch.verdict))) record.verdict = patch.verdict
+      if (typeof patch.summary === 'string') record.summary = patch.summary.slice(0, BOUNDS.reviewSummaryMax)
+      if (typeof patch.output === 'string') record.output = patch.output.slice(0, BOUNDS.reviewOutputMax)
+      if (patch.exitCode === null || (typeof patch.exitCode === 'number' && Number.isInteger(patch.exitCode))) record.exitCode = patch.exitCode
+      if (patch.error === null || typeof patch.error === 'string') record.error = patch.error === null ? null : patch.error.slice(0, BOUNDS.reviewErrorMax)
+      record.endedAt = typeof patch.endedAt === 'number' && Number.isFinite(patch.endedAt) ? patch.endedAt : at
+      return clone(record)
+    })
+  }
+
+  getReview(reviewId) {
+    if (!isNonEmptyString(reviewId)) fail('invalid_input', 'reviewId must be a non-empty string')
+    const record = this._reviewRecords()[reviewId]
+    return record ? clone(record) : null
+  }
+
+  listReviews() {
+    return Object.values(this._reviewRecords())
+      .map((record) => clone(record))
+      .sort((a, b) => (a.startedAt - b.startedAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  }
+
+  getReviews(taskId) {
+    if (!isNonEmptyString(taskId)) fail('invalid_input', 'taskId must be a non-empty string')
+    return this.listReviews().filter((review) => review.taskId === taskId)
+  }
+
+  interruptRunningReviews(atArg) {
+    const at = atArg === undefined ? this._now() : atArg
+    const records = Object.values(this._reviewRecords())
+    if (!records.some((record) => record.status === 'running')) return 0
+    return this._mutate(() => {
+      let count = 0
+      for (const record of Object.values(this._reviewRecords())) {
+        if (record.status !== 'running') continue
+        record.status = 'failed'
+        record.verdict = null
+        record.error = 'interrupted by host restart'
+        record.endedAt = at
+        count += 1
+      }
+      return count
+    })
+  }
+
+  cancelRunningReviews(taskId, reason, atArg) {
+    const at = atArg === undefined ? this._now() : atArg
+    const records = Object.values(this._reviewRecords()).filter((record) => record.taskId === taskId && record.status === 'running')
+    if (records.length === 0) return 0
+    const message = typeof reason === 'string' && reason.length > 0 ? reason.slice(0, BOUNDS.reviewErrorMax) : 'review cancelled'
+    return this._mutate(() => {
+      let count = 0
+      for (const record of Object.values(this._reviewRecords())) {
+        if (record.taskId !== taskId || record.status !== 'running') continue
+        record.status = 'cancelled'
+        record.verdict = null
+        record.error = message
+        record.endedAt = at
+        count += 1
+      }
+      return count
+    })
+  }
+
+  cancelAllRunningReviews(reason, atArg) {
+    const at = atArg === undefined ? this._now() : atArg
+    const records = Object.values(this._reviewRecords()).filter((record) => record.status === 'running')
+    if (records.length === 0) return 0
+    const message = typeof reason === 'string' && reason.length > 0 ? reason.slice(0, BOUNDS.reviewErrorMax) : 'review cancelled'
+    return this._mutate(() => {
+      let count = 0
+      for (const record of Object.values(this._reviewRecords())) {
+        if (record.status !== 'running') continue
+        record.status = 'cancelled'
+        record.verdict = null
+        record.error = message
+        record.endedAt = at
+        count += 1
+      }
+      return count
+    })
+  }
+
+  getReviewers() {
+    return Array.isArray(this._state.reviewers) ? clone(this._state.reviewers) : null
+  }
+
+  setReviewers(agents) {
+    if (!Array.isArray(agents)) fail('invalid_input', 'reviewers must be an array')
+    return this._mutate(() => {
+      this._state.reviewers = clone(agents)
+      return clone(this._state.reviewers)
+    })
+  }
+
   _requireActiveRun(task, opts) {
     const runId = opts.runId
     const leaseToken = opts.leaseToken
@@ -466,6 +627,36 @@ export class WorkBoardService {
     })
   }
 
+  updateTask(taskId, options) {
+    const at = this._now()
+    this._expireDue(at)
+    const task = this._requireTask(taskId)
+    const opts = this._options(options)
+    const actor = requireKind(opts, 'human')
+    rejectUnknownKeys(opts, ['actor', 'title', 'description', 'priority', 'blockedBy', 'workspace', 'expectedRevision'], 'options')
+    const input = {}
+    for (const key of ['title', 'description', 'priority', 'blockedBy', 'workspace']) {
+      if (opts[key] !== undefined) input[key] = opts[key]
+    }
+    if (Object.keys(input).length === 0) fail('invalid_input', 'at least one of title, description, priority, blockedBy, or workspace is required')
+    const changes = {}
+    if (Object.hasOwn(input, 'title')) changes.title = requireTrimmedString(input.title, 'title', BOUNDS.titleMax)
+    if (Object.hasOwn(input, 'description')) changes.description = normalizeDescription(input.description)
+    if (Object.hasOwn(input, 'priority')) changes.priority = normalizePriority(input.priority)
+    if (Object.hasOwn(input, 'workspace')) changes.workspace = normalizeWorkspace(input.workspace)
+    if (Object.hasOwn(input, 'blockedBy')) changes.blockedBy = normalizeBlockedBy(input.blockedBy, this._state, task.id)
+    if (task.status === 'done' || task.status === 'cancelled') fail('invalid_state', 'cannot update a task in status ' + task.status)
+    const expected = normalizeExpectedRevision(opts.expectedRevision)
+    checkRevision(task, expected)
+    return this._mutate(() => {
+      for (const [key, value] of Object.entries(changes)) task[key] = clone(value)
+      task.revision += 1
+      task.updatedAt = at
+      this._appendEvent('task.updated', task.id, actor, at, { data: { changes: clone(changes) } })
+      return this._taskView(task)
+    })
+  }
+
   claimTask(taskId, options) {
     const at = this._now()
     this._expireDue(at)
@@ -534,7 +725,7 @@ export class WorkBoardService {
     this._expireDue(at)
     const task = this._requireTask(taskId)
     const opts = this._options(options)
-    return this._mutate(() => {
+    const view = this._mutate(() => {
       const run = this._requireActiveRun(task, opts)
       const summary = requireTrimmedString(opts.summary, 'summary', BOUNDS.summaryMax)
       const evidence = normalizeEvidence(opts.evidence)
@@ -552,6 +743,8 @@ export class WorkBoardService {
       this._appendEvent('run.completed', task.id, run.actor, at, { runId: run.id, data: { runId: run.id, summary } })
       return this._taskView(task)
     })
+    this._notifyReview('onReviewEntered', { taskId, resultCompletedAt: view.task.result.completedAt })
+    return view
   }
 
   blockTask(taskId, options) {
@@ -606,7 +799,7 @@ export class WorkBoardService {
     const expected = normalizeExpectedRevision(opts.expectedRevision)
     checkRevision(task, expected)
     if (!task.result) fail('invalid_state', 'task is in review without a result')
-    return this._mutate(() => {
+    const view = this._mutate(() => {
       task.status = 'done'
       task.result = { ...clone(task.result), acceptedAt: at, acceptedBy: clone(actor) }
       task.revision += 1
@@ -614,6 +807,8 @@ export class WorkBoardService {
       this._appendEvent('task.accepted', task.id, actor, at)
       return this._taskView(task)
     })
+    this._notifyReview('onReviewLeft', { taskId })
+    return view
   }
 
   rejectTask(taskId, options) {
@@ -627,7 +822,7 @@ export class WorkBoardService {
     const expected = normalizeExpectedRevision(opts.expectedRevision)
     checkRevision(task, expected)
     if (!task.result) fail('invalid_state', 'task is in review without a result')
-    return this._mutate(() => {
+    const view = this._mutate(() => {
       task.status = 'open'
       task.result = { ...clone(task.result), rejectionReason: reason }
       task.revision += 1
@@ -635,6 +830,8 @@ export class WorkBoardService {
       this._appendEvent('task.rejected', task.id, actor, at, { data: { reason } })
       return this._taskView(task)
     })
+    this._notifyReview('onReviewLeft', { taskId })
+    return view
   }
 
   unblockTask(taskId, options) {
@@ -666,7 +863,8 @@ export class WorkBoardService {
     const reason = normalizeReasonOption(opts.reason, DEFAULT_CANCEL_REASON, 'reason')
     const expected = normalizeExpectedRevision(opts.expectedRevision)
     checkRevision(task, expected)
-    return this._mutate(() => {
+    const wasInReview = task.status === 'review'
+    const view = this._mutate(() => {
       let cancelledRunId
       if (task.activeRunId !== null) {
         const run = this._state.runs[task.activeRunId]
@@ -686,6 +884,8 @@ export class WorkBoardService {
       this._appendEvent('task.cancelled', task.id, actor, at, { runId: cancelledRunId, data })
       return this._taskView(task)
     })
+    if (wasInReview) this._notifyReview('onReviewLeft', { taskId })
+    return view
   }
 
   commentTask(taskId, options) {

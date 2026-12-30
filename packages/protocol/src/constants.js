@@ -13,6 +13,7 @@ export const PRIORITIES = Object.freeze(['low', 'normal', 'high', 'urgent'])
 export const EVENT_TYPES = Object.freeze([
   'task.created',
   'task.assigned',
+  'task.updated',
   'task.commented',
   'task.claimed',
   'run.heartbeat',

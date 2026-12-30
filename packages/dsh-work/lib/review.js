@@ -289,7 +289,6 @@ export function spawnReview({ agent, prompt, cwd, spawnFn, env }) {
     timedOut = true
     kill()
   }, timeoutMs)
-  if (typeof timer.unref === 'function') timer.unref()
   return { promise, kill }
 }
 

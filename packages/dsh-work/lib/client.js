@@ -952,7 +952,7 @@ window.__ModuleLoader__.load({
       .dw-selection-option { display: flex; align-items: center; gap: .5rem; min-height: 1.75rem; font-size: .8125rem; }
       .dw-checkbox { width: 1rem; height: 1rem; flex: none; accent-color: var(--dsw-alias-brand-primary, #4b63d8); }
       .dw-checkbox-label { display: flex; align-items: center; gap: .375rem; flex-wrap: wrap; }
-      .dw-settings-page { display: flex; flex-direction: column; gap: 1rem; width: 100%; max-width: 45rem; min-width: 0; color: var(--dsw-alias-label-primary, #20242a); }
+      .dw-settings-page { display: flex; flex: 1 1 auto; flex-direction: column; gap: 1rem; width: 100%; max-width: 45rem; min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; padding-bottom: .25rem; color: var(--dsw-alias-label-primary, #20242a); }
       .dw-settings-page, .dw-settings-page * { box-sizing: border-box; }
       .dw-settings-form { display: flex; flex-direction: column; gap: .75rem; min-width: 0; }
       .dw-settings-head { display: flex; flex-direction: column; gap: .375rem; min-width: 0; }

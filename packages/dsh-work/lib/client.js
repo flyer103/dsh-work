@@ -936,7 +936,8 @@ window.__ModuleLoader__.load({
       .dw-priority { display: inline-flex; align-items: center; align-self: flex-start; padding: .0625rem .4375rem; border: 1px solid transparent; border-radius: 999px; font-size: .6875rem; font-weight: 600; line-height: 1.6; white-space: nowrap; }
       .dw-priority--low { color: var(--dsw-alias-label-tertiary, #8a919c); background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.12)); }
       .dw-priority--normal { color: var(--dsw-alias-label-secondary, #68707c); background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.12)); border-color: var(--dsw-alias-border-l1, rgba(127,135,148,.18)); }
-      .dw-priority--high { color: var(--dsw-alias-state-warn-label, #a15c00); background: var(--dsw-alias-state-warn-tertiary, #fef5e7); }
+      .dw-priority--high { color: var(--dsw-static-amber-900, #27241f); background: var(--dsw-alias-state-warn-tertiary, #fef5e7); }
+      body[data-ds-dark-theme] .dw-priority--high { color: var(--dsw-alias-state-warn-label, #a15c00); }
       .dw-priority--urgent { color: var(--dsw-alias-state-error-primary, #c83c3c); background: color-mix(in srgb, var(--dsw-alias-state-error-primary, #c83c3c) 12%, transparent); }
       .dw-scrim { display: none; }
       .dw-detail { display: flex; flex-direction: column; min-width: 0; min-height: 0; max-height: 100%; overflow: hidden; background: var(--dsw-alias-bg-layer-1, #fff); border: 1px solid var(--dsw-alias-border-l2, rgba(127,135,148,.3)); border-radius: .875rem; }
@@ -987,7 +988,8 @@ window.__ModuleLoader__.load({
       .dw-run-status--running { color: var(--dsw-alias-state-warn-label, #a15c00); }
       .dw-run-status--completed { color: var(--dsw-alias-state-success-primary, #29805d); }
       .dw-run-status--failed { color: var(--dsw-alias-state-error-primary, #c83c3c); }
-      .dw-run-status--unavailable { color: var(--dsw-alias-state-warn-label, #a15c00); }
+      .dw-run-status--unavailable { color: var(--dsw-static-amber-900, #27241f); }
+      body[data-ds-dark-theme] .dw-run-status--unavailable { color: var(--dsw-alias-state-warn-label, #a15c00); }
       .dw-run-status--blocked, .dw-run-status--expired { color: var(--dsw-alias-state-warn-label, #a15c00); }
       .dw-run-list, .dw-event-list, .dw-list { display: flex; flex-direction: column; gap: .375rem; margin: 0; padding: 0; list-style: none; }
       .dw-run { padding: .5rem .5625rem; background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.06)); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.16)); border-radius: .5625rem; }
@@ -1027,10 +1029,12 @@ window.__ModuleLoader__.load({
       .dw-review-kind { color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .6875rem; }
       .dw-review-env { color: var(--dsw-alias-label-secondary, #68707c); background: var(--dsw-alias-bg-layer-1, #fff); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.16)); border-radius: 999px; padding: .0625rem .375rem; font-size: .6875rem; white-space: nowrap; }
       .dw-review-verdict { color: var(--dsw-alias-label-secondary, #68707c); font-size: .75rem; font-weight: 600; }
-      .dw-review-verdict--unavailable { color: var(--dsw-alias-state-warn-label, #a15c00); }
+      .dw-review-verdict--unavailable { color: var(--dsw-static-amber-900, #27241f); }
+      body[data-ds-dark-theme] .dw-review-verdict--unavailable { color: var(--dsw-alias-state-warn-label, #a15c00); }
       .dw-review--unavailable { border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary, #f59e0b) 45%, transparent); }
       .dw-review-delivery { margin: 0; color: var(--dsw-alias-label-secondary, #68707c); font-size: .75rem; overflow-wrap: anywhere; }
-      .dw-review-unavailable { margin: 0; color: var(--dsw-alias-state-warn-label, #a15c00); font-size: .8125rem; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
+      .dw-review-unavailable { margin: 0; color: var(--dsw-static-amber-900, #27241f); font-size: .8125rem; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
+      body[data-ds-dark-theme] .dw-review-unavailable { color: var(--dsw-alias-state-warn-label, #a15c00); }
       .dw-review-meta { color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .6875rem; }
       .dw-review-summary { margin: 0; color: var(--dsw-alias-label-primary, #20242a); font-size: .8125rem; line-height: 1.5; overflow-wrap: anywhere; }
       .dw-md { color: inherit; font-size: inherit; line-height: inherit; overflow-wrap: anywhere; }
@@ -3066,7 +3070,7 @@ window.__ModuleLoader__.load({
       const attempts = typeof task.attempts === 'number' && task.attempts > 1 ? task.attempts : 0
       const snippet = cardSnippet(task, t)
       const reviews = latestReviewsForCurrentResult(props.reviews, task)
-      const unableReview = reviews.some(reviewIsUnavailable)
+      const unableReview = task.status === 'review' && reviews.some(reviewIsUnavailable)
       const unableLabel = unableReview ? t('card.unavailable') : ''
       const ariaLabel = t('card.accessible')
         .replace('{title}', title)

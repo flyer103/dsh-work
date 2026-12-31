@@ -204,12 +204,15 @@ test('listTasks sorts by createdAt desc then id asc and filters by status and as
   expectError(() => board.listTasks('open'), 'invalid_input')
 })
 
-test('assignTask is human-only, validates state, assignee, revision and event', () => {
+test('assignTask allows human or system, validates state, assignee, revision and event', () => {
   const { board, clock } = makeBoard()
   const created = create(board, { id: 'task_assign' })
   const task = created.task
   expectError(() => board.assignTask(task.id, { actor: AGENT_A, assignee: { kind: 'agent', id: 'agent-a' } }), 'forbidden')
-  expectError(() => board.assignTask(task.id, { actor: SYSTEM_ACTOR, assignee: { kind: 'agent', id: 'agent-a' } }), 'forbidden')
+  const systemParked = board.assignTask(task.id, { actor: SYSTEM_ACTOR, assignee: { kind: 'human', id: 'human-1', name: 'Human One' } })
+  assert.equal(systemParked.task.assignee.kind, 'human')
+  assert.deepEqual(systemParked.events.at(-1).actor, SYSTEM_ACTOR)
+  board.assignTask(task.id, { actor: HUMAN, assignee: { kind: 'unassigned' } })
   expectError(() => board.assignTask(task.id, { assignee: { kind: 'agent', id: 'agent-a' } }), 'invalid_input')
   expectError(() => board.assignTask('task_missing', { actor: HUMAN, assignee: { kind: 'agent', id: 'a' } }), 'task_not_found')
   for (const assignee of [undefined, null, { kind: 'agent' }, { kind: 'agent', id: '' }, { kind: 'unassigned', name: 'x' }, { kind: 'agent', id: 'a', extra: 1 }]) {
@@ -219,14 +222,14 @@ test('assignTask is human-only, validates state, assignee, revision and event', 
   expectError(() => board.assignTask(task.id, { actor: HUMAN, assignee: { kind: 'agent', id: 'a' }, expectedRevision: 0 }), 'invalid_input')
   expectError(() => board.assignTask(task.id, { actor: HUMAN, assignee: { kind: 'agent', id: 'a' }, expectedRevision: '1' }), 'invalid_input')
   expectError(() => board.assignTask(task.id, { actor: HUMAN, assignee: { kind: 'agent', id: 'a' }, expectedRevision: 2 }), 'revision_conflict')
-  assert.equal(board.getTask(task.id).task.revision, 1)
-  assert.equal(board.getTask(task.id).events.length, 1)
+  assert.equal(board.getTask(task.id).task.revision, 3)
+  assert.equal(board.getTask(task.id).events.length, 3)
   clock.advance(50)
   const assigned = board.assignTask(task.id, {
-    actor: HUMAN, assignee: { kind: 'agent', id: 'agent-a', name: 'Agent A' }, expectedRevision: 1,
+    actor: HUMAN, assignee: { kind: 'agent', id: 'agent-a', name: 'Agent A' }, expectedRevision: 3,
   })
   assert.deepEqual(assigned.task.assignee, { kind: 'agent', id: 'agent-a', name: 'Agent A' })
-  assert.equal(assigned.task.revision, 2)
+  assert.equal(assigned.task.revision, 4)
   assert.equal(assigned.task.updatedAt, clock.peek())
   assert.equal(assigned.task.status, 'open')
   const event = assigned.events[assigned.events.length - 1]
@@ -236,7 +239,7 @@ test('assignTask is human-only, validates state, assignee, revision and event', 
   assert.equal(event.at, clock.peek())
   const unassigned = board.assignTask(task.id, { actor: HUMAN, assignee: { kind: 'unassigned' } })
   assert.deepEqual(unassigned.task.assignee, { kind: 'unassigned' })
-  assert.equal(unassigned.task.revision, 3)
+  assert.equal(unassigned.task.revision, 5)
   board.assignTask(task.id, { actor: HUMAN, assignee: { kind: 'human', id: 'human-1' } })
   board.cancelTask(task.id, { actor: HUMAN })
   expectError(() => board.assignTask(task.id, { actor: HUMAN, assignee: { kind: 'agent', id: 'a' } }), 'invalid_state')

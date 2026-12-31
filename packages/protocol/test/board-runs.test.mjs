@@ -406,6 +406,43 @@ test('blockTask and unblockTask follow blocked state rules', () => {
   assert.equal(reclaimed.task.status, 'in_progress')
 })
 
+test('blockTask stores an optional structured question on the run and event', () => {
+  const { board } = makeBoard()
+  const id = setupTask(board, { id: 'task_block_question' })
+  const claim = board.claimTask(id, { actor: AGENT_A })
+  const question = {
+    text: 'Which API should this use?',
+    options: [
+      { label: 'Keep REST', tradeoff: 'Smaller change, less flexible' },
+      { label: 'Switch to RPC', tradeoff: 'More work, clearer contract' },
+    ],
+    recommended: 'Keep REST',
+  }
+  expectError(() => board.blockTask(id, {
+    runId: claim.task.activeRunId,
+    leaseToken: claim.leaseToken,
+    reason: 'need a decision',
+    question: { text: 'Which API?', options: [] },
+  }), 'invalid_input')
+  expectError(() => board.blockTask(id, {
+    runId: claim.task.activeRunId,
+    leaseToken: claim.leaseToken,
+    reason: 'need a decision',
+    question: { ...question, recommended: 'Missing' },
+  }), 'invalid_input')
+  const blocked = board.blockTask(id, {
+    runId: claim.task.activeRunId,
+    leaseToken: claim.leaseToken,
+    reason: 'need a decision',
+    question,
+  })
+  assert.equal(blocked.task.status, 'blocked')
+  assert.deepEqual(blocked.runs[0].question, question)
+  assert.deepEqual(blocked.events.at(-1).data.question, question)
+  assert.equal(validateRun(blocked.runs[0]).ok, true)
+  assertPublicViewValid(blocked)
+})
+
 test('failTask returns task to open with lastError; re-claim clears result and lastError', () => {
   const { board, clock } = makeBoard()
   const id = setupTask(board, { id: 'task_fail' })
@@ -494,13 +531,12 @@ test('acceptTask is human-only, review-only, records acceptance and CAS', () => 
   expectError(() => board.acceptTask(cancelledId, { actor: HUMAN }), 'task_not_in_review')
 })
 
-test('rejectTask is human-only, review-only, defaults reason, preserves result and CAS', () => {
+test('rejectTask allows human or system, is review-only, defaults reason, preserves result and CAS', () => {
   const { board, clock } = makeBoard()
   const t0 = clock.peek()
   const id = setupTask(board, { id: 'task_reject' })
   toReview(board, id)
   expectError(() => board.rejectTask(id, { actor: AGENT_A }), 'forbidden')
-  expectError(() => board.rejectTask(id, { actor: SYSTEM_ACTOR }), 'forbidden')
   expectError(() => board.rejectTask(id, {}), 'invalid_input')
   expectError(() => board.rejectTask(id, { actor: HUMAN, expectedRevision: 2 }), 'revision_conflict')
   for (const reason of ['', '   ', 'r'.repeat(4001), 7, null]) {
@@ -537,6 +573,12 @@ test('rejectTask is human-only, review-only, defaults reason, preserves result a
   const doneId = setupTask(board, { id: 'task_reject_done' })
   toDone(board, doneId)
   expectError(() => board.rejectTask(doneId, { actor: HUMAN }), 'task_not_in_review')
+  const systemId = setupTask(board, { id: 'task_reject_system' })
+  toReview(board, systemId)
+  const systemRejected = board.rejectTask(systemId, { actor: SYSTEM_ACTOR, reason: 'agent review failed' })
+  assert.equal(systemRejected.task.status, 'open')
+  assert.deepEqual(systemRejected.events.at(-1).actor, SYSTEM_ACTOR)
+  expectError(() => board.acceptTask(systemId, { actor: SYSTEM_ACTOR }), 'forbidden')
 })
 
 test('cancelTask cancels active runs, enforces terminal states and CAS', () => {

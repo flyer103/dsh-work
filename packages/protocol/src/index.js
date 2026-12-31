@@ -7,6 +7,7 @@ export {
   validateResult,
   validateTask,
   validateRun,
+  validateQuestion,
   validateEvent,
   validateCreateInput,
   validateUpdateInput,

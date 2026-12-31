@@ -246,6 +246,12 @@ window.__ModuleLoader__.load({
           remoteHostMissing: 'Remote executor is missing SSH host details',
           captureFailed: 'Could not capture the delivered revision',
           notWorkTree: 'Recorded delivery base exists but the workspace is not a git work tree',
+          recordedBaseUnread: 'so the recorded delivery base cannot be read',
+          revisionUnread: 'so the delivered revision cannot be read',
+          noRecordedBase: 'no recorded run base and origin/HEAD, origin/main, or origin/master could not be resolved',
+          mergeBaseUnresolved: 'did not resolve to a commit SHA',
+          mergeBaseFailed: 'could not compute merge-base',
+          repoRoot: 'Could not resolve the git repository root',
         },
         trigger: {
           auto: 'Automatic',
@@ -631,6 +637,12 @@ window.__ModuleLoader__.load({
           remoteHostMissing: '远程执行环境缺少 SSH 主机信息',
           captureFailed: '无法捕获交付版本',
           notWorkTree: '已记录交付基线，但工作区不是 git 仓库',
+          recordedBaseUnread: '因此无法读取已记录的交付基线',
+          revisionUnread: '因此无法读取交付版本',
+          noRecordedBase: '没有记录的 run 基线，且无法解析 origin/HEAD、origin/main 或 origin/master',
+          mergeBaseUnresolved: '未能解析为 commit SHA',
+          mergeBaseFailed: '无法计算 merge-base',
+          repoRoot: '无法解析 git 仓库根目录',
         },
         trigger: {
           auto: '自动',
@@ -900,7 +912,7 @@ window.__ModuleLoader__.load({
       .dw-lane-head { display: flex; align-items: center; gap: .4375rem; padding: .125rem .125rem .5625rem; }
       .dw-lane-dot { display: inline-block; width: .4375rem; height: .4375rem; flex: none; border-radius: 50%; background: var(--dsw-alias-label-tertiary, #8a919c); }
       .dw-lane-dot--open { background: var(--dsw-alias-brand-primary, #4b63d8); }
-      .dw-lane-dot--in_progress { background: var(--dsw-alias-state-warning-primary, #b7791f); }
+      .dw-lane-dot--in_progress { background: var(--dsw-alias-state-warn-primary, #b7791f); }
       .dw-lane-dot--review { background: var(--dsw-alias-brand-primary, #4b63d8); }
       .dw-lane-dot--blocked { background: var(--dsw-alias-state-error-primary, #c83c3c); }
       .dw-lane-dot--done { background: var(--dsw-alias-state-success-primary, #29805d); }
@@ -918,12 +930,13 @@ window.__ModuleLoader__.load({
       .dw-card-meta-item { overflow-wrap: anywhere; }
       .dw-card-attempt { color: var(--dsw-alias-label-secondary, #68707c); font-size: .6875rem; font-weight: 600; line-height: 1.4; }
       .dw-card-review { display: inline-flex; align-items: center; align-self: flex-start; padding: .0625rem .4375rem; border: 1px solid transparent; border-radius: 999px; font-size: .6875rem; font-weight: 600; line-height: 1.6; white-space: nowrap; }
-      .dw-card-review--unavailable { color: var(--dsw-alias-state-warning-primary, #a15c00); background: color-mix(in srgb, var(--dsw-alias-state-warning-primary, #a15c00) 12%, transparent); }
+      .dw-card-review--unavailable { color: var(--dsw-static-amber-900, #27241f); background: var(--dsw-alias-state-warn-tertiary, #fef5e7); }
+      body[data-ds-dark-theme] .dw-card-review--unavailable { color: var(--dsw-alias-state-warn-secondary, #f7ad31); background: var(--dsw-alias-state-warn-tertiary, #27241f); }
       .dw-card-snippet { display: block; overflow: hidden; color: var(--dsw-alias-label-secondary, #68707c); font-size: .75rem; line-height: 1.45; white-space: nowrap; text-overflow: ellipsis; }
       .dw-priority { display: inline-flex; align-items: center; align-self: flex-start; padding: .0625rem .4375rem; border: 1px solid transparent; border-radius: 999px; font-size: .6875rem; font-weight: 600; line-height: 1.6; white-space: nowrap; }
       .dw-priority--low { color: var(--dsw-alias-label-tertiary, #8a919c); background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.12)); }
       .dw-priority--normal { color: var(--dsw-alias-label-secondary, #68707c); background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.12)); border-color: var(--dsw-alias-border-l1, rgba(127,135,148,.18)); }
-      .dw-priority--high { color: var(--dsw-alias-state-warning-primary, #a15c00); background: color-mix(in srgb, var(--dsw-alias-state-warning-primary, #a15c00) 12%, transparent); }
+      .dw-priority--high { color: var(--dsw-alias-state-warn-label, #a15c00); background: var(--dsw-alias-state-warn-tertiary, #fef5e7); }
       .dw-priority--urgent { color: var(--dsw-alias-state-error-primary, #c83c3c); background: color-mix(in srgb, var(--dsw-alias-state-error-primary, #c83c3c) 12%, transparent); }
       .dw-scrim { display: none; }
       .dw-detail { display: flex; flex-direction: column; min-width: 0; min-height: 0; max-height: 100%; overflow: hidden; background: var(--dsw-alias-bg-layer-1, #fff); border: 1px solid var(--dsw-alias-border-l2, rgba(127,135,148,.3)); border-radius: .875rem; }
@@ -971,11 +984,11 @@ window.__ModuleLoader__.load({
       .dw-inline-error { margin: 0 0 .5rem; color: var(--dsw-alias-state-error-primary, #c83c3c); font-size: .75rem; line-height: 1.5; }
       .dw-notice { margin: .5rem 0 0; color: var(--dsw-alias-state-success-primary, #29805d); font-size: .75rem; line-height: 1.5; overflow-wrap: anywhere; }
       .dw-run-status { display: inline-flex; align-items: center; padding: .0625rem .4375rem; border-radius: 999px; background: var(--dsw-alias-bg-layer-1, #fff); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.18)); color: var(--dsw-alias-label-secondary, #68707c); font-size: .6875rem; font-weight: 600; line-height: 1.55; white-space: nowrap; }
-      .dw-run-status--running { color: var(--dsw-alias-state-warning-primary, #a15c00); }
+      .dw-run-status--running { color: var(--dsw-alias-state-warn-label, #a15c00); }
       .dw-run-status--completed { color: var(--dsw-alias-state-success-primary, #29805d); }
       .dw-run-status--failed { color: var(--dsw-alias-state-error-primary, #c83c3c); }
-      .dw-run-status--unavailable { color: var(--dsw-alias-state-warning-primary, #a15c00); }
-      .dw-run-status--blocked, .dw-run-status--expired { color: var(--dsw-alias-state-warning-primary, #a15c00); }
+      .dw-run-status--unavailable { color: var(--dsw-alias-state-warn-label, #a15c00); }
+      .dw-run-status--blocked, .dw-run-status--expired { color: var(--dsw-alias-state-warn-label, #a15c00); }
       .dw-run-list, .dw-event-list, .dw-list { display: flex; flex-direction: column; gap: .375rem; margin: 0; padding: 0; list-style: none; }
       .dw-run { padding: .5rem .5625rem; background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.06)); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.16)); border-radius: .5625rem; }
       .dw-run--active { border-color: color-mix(in srgb, var(--dsw-alias-brand-primary, #4b63d8) 45%, transparent); }
@@ -1014,10 +1027,10 @@ window.__ModuleLoader__.load({
       .dw-review-kind { color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .6875rem; }
       .dw-review-env { color: var(--dsw-alias-label-secondary, #68707c); background: var(--dsw-alias-bg-layer-1, #fff); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.16)); border-radius: 999px; padding: .0625rem .375rem; font-size: .6875rem; white-space: nowrap; }
       .dw-review-verdict { color: var(--dsw-alias-label-secondary, #68707c); font-size: .75rem; font-weight: 600; }
-      .dw-review-verdict--unavailable { color: var(--dsw-alias-state-warning-primary, #a15c00); }
-      .dw-review--unavailable { border-color: color-mix(in srgb, var(--dsw-alias-state-warning-primary, #a15c00) 45%, transparent); }
+      .dw-review-verdict--unavailable { color: var(--dsw-alias-state-warn-label, #a15c00); }
+      .dw-review--unavailable { border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary, #f59e0b) 45%, transparent); }
       .dw-review-delivery { margin: 0; color: var(--dsw-alias-label-secondary, #68707c); font-size: .75rem; overflow-wrap: anywhere; }
-      .dw-review-unavailable { margin: 0; color: var(--dsw-alias-state-warning-primary, #a15c00); font-size: .8125rem; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
+      .dw-review-unavailable { margin: 0; color: var(--dsw-alias-state-warn-label, #a15c00); font-size: .8125rem; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
       .dw-review-meta { color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .6875rem; }
       .dw-review-summary { margin: 0; color: var(--dsw-alias-label-primary, #20242a); font-size: .8125rem; line-height: 1.5; overflow-wrap: anywhere; }
       .dw-md { color: inherit; font-size: inherit; line-height: inherit; overflow-wrap: anywhere; }
@@ -1721,6 +1734,45 @@ window.__ModuleLoader__.load({
       return !!(review && (review.status === 'unavailable' || review.verdict === 'unavailable'))
     }
 
+    function currentResultCompletedAt(task) {
+      const result = task && task.result && typeof task.result === 'object' ? task.result : null
+      return result && typeof result.completedAt === 'number' && isFinite(result.completedAt) ? result.completedAt : null
+    }
+
+    function latestReviewsForCurrentResult(reviews, task) {
+      const list = Array.isArray(reviews) ? reviews : []
+      const completedAt = currentResultCompletedAt(task)
+      const latest = {}
+      for (let i = 0; i < list.length; i += 1) {
+        const review = list[i]
+        if (!review || typeof review !== 'object') continue
+        if (completedAt !== null && review.resultCompletedAt !== completedAt) continue
+        const key = String(review.reviewerId || review.id || ('review-' + i))
+        const previous = latest[key]
+        const started = typeof review.startedAt === 'number' ? review.startedAt : 0
+        const previousStarted = previous && typeof previous.startedAt === 'number' ? previous.startedAt : -1
+        if (!previous || started >= previousStarted) latest[key] = review
+      }
+      return Object.keys(latest).map(function (key) { return latest[key] })
+    }
+
+    function localizeCaptureDetail(detail, t) {
+      const text = String(detail || '').trim()
+      if (!text) return ''
+      const rules = [
+        [/^so the recorded delivery base cannot be read$/i, 'review.reason.recordedBaseUnread'],
+        [/^so the delivered revision cannot be read$/i, 'review.reason.revisionUnread'],
+        [/^no recorded run base and origin\/HEAD, origin\/main, or origin\/master could not be resolved$/i, 'review.reason.noRecordedBase'],
+        [/^merge-base with .+ did not resolve to a commit SHA$/i, 'review.reason.mergeBaseUnresolved'],
+        [/^could not compute merge-base\b/i, 'review.reason.mergeBaseFailed'],
+        [/^could not resolve the git repository root$/i, 'review.reason.repoRoot'],
+      ]
+      for (let i = 0; i < rules.length; i += 1) {
+        if (rules[i][0].test(text)) return t(rules[i][1])
+      }
+      return text
+    }
+
     function localizeUnavailableReason(reason, t) {
       const translate = typeof t === 'function' ? t : defaultT
       const text = String(reason || '').trim()
@@ -1734,19 +1786,25 @@ window.__ModuleLoader__.load({
         [/^recorded delivery base/i, 'review.reason.recordedBase'],
         [/^executor workspace is missing/i, 'review.reason.workspaceMissing'],
         [/^could not read the executor git workspace/i, 'review.reason.gitUnreadable'],
-        [/^could not resolve the git repository root/i, 'review.reason.gitUnreadable'],
+        [/^could not resolve the git repository root/i, 'review.reason.repoRoot'],
         [/^could not generate the delivered patch/i, 'review.reason.patchFailed'],
         [/^delivered diff is too large/i, 'review.reason.patchTooLarge'],
         [/^remote executor is missing SSH host details/i, 'review.reason.remoteHostMissing'],
         [/^could not capture the delivered revision/i, 'review.reason.captureFailed'],
       ]
       for (let i = 0; i < rules.length; i += 1) {
-        if (rules[i][0].test(text)) {
+        const match = text.match(rules[i][0])
+        if (match) {
           const mapped = translate(rules[i][1])
-          const colon = text.indexOf(':')
-          if (colon !== -1) return mapped + '：' + text.slice(colon + 1).trim()
-          const sha = text.match(/\b[0-9a-f]{7,64}\b/i)
-          return sha ? mapped + '：' + sha[0] : mapped
+          const rest = text.slice(match[0].length).replace(/^[:\s,，]+/, '').trim()
+          if (!rest) {
+            const sha = text.match(/\b[0-9a-f]{7,64}\b/i)
+            return sha ? mapped + '：' + sha[0] : mapped
+          }
+          const sha = rest.match(/^[0-9a-f]{7,64}$/i)
+          if (sha) return mapped + '：' + sha[0]
+          const detail = localizeCaptureDetail(rest, translate)
+          return mapped + '：' + detail
         }
       }
       return text
@@ -3007,7 +3065,7 @@ window.__ModuleLoader__.load({
       const assigneeText = hasAssignee ? formatAssignee(task.assignee, t) : ''
       const attempts = typeof task.attempts === 'number' && task.attempts > 1 ? task.attempts : 0
       const snippet = cardSnippet(task, t)
-      const reviews = Array.isArray(props.reviews) ? props.reviews : []
+      const reviews = latestReviewsForCurrentResult(props.reviews, task)
       const unableReview = reviews.some(reviewIsUnavailable)
       const unableLabel = unableReview ? t('card.unavailable') : ''
       const ariaLabel = t('card.accessible')
@@ -3835,7 +3893,7 @@ window.__ModuleLoader__.load({
                 h('span', { className: 'dw-review-kind' }, t('review.kind.' + kind)),
                 reviewerEnvironment ? h('span', { className: 'dw-review-env' }, reviewerEnvironment) : null,
                 h('span', { className: 'dw-run-status dw-run-status--' + status }, t('review.status.' + status)),
-                verdict ? h('span', { className: 'dw-review-verdict' + (verdict === 'unavailable' ? ' dw-review-verdict--unavailable' : '') }, t('review.verdict.' + verdict)) : null
+                verdict && !(unable && verdict === 'unavailable') ? h('span', { className: 'dw-review-verdict' + (verdict === 'unavailable' ? ' dw-review-verdict--unavailable' : '') }, t('review.verdict.' + verdict)) : null
               ),
               meta ? h('div', { className: 'dw-review-meta' }, meta) : null,
               deliveryText ? h('p', { className: 'dw-review-delivery dw-mono' }, deliveryText) : null,
@@ -4443,6 +4501,7 @@ window.__ModuleLoader__.load({
       uiLocale: uiLocale,
       localizeUnavailableReason: localizeUnavailableReason,
       reviewIsUnavailable: reviewIsUnavailable,
+      latestReviewsForCurrentResult: latestReviewsForCurrentResult,
       isSafeHttpUrl: isSafeHttpUrl,
       renderMarkdown: renderMarkdown,
       firstContentLine: firstContentLine,

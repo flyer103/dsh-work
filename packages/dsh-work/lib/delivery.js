@@ -297,14 +297,10 @@ function inspectLocalUntracked(root, relativePath) {
 
 async function captureUncommitted(run, source) {
   const buffer = { maxBuffer: DELIVERY_PATCH_MAX + 65536 }
-  const dirty = trimOutput(await run(['status', '--porcelain'], buffer))
-  if (dirty.length === 0) return { extra: '', dirty: false }
+  const dirty = trimOutput(await run(['-c', 'status.showUntrackedFiles=all', 'status', '--porcelain'], buffer))
+  const untracked = splitNul(await run(['ls-files', '--others', '--exclude-standard', '-z', '--full-name'], buffer))
+  if (dirty.length === 0 && untracked.length === 0) return { extra: '', dirty: false }
   let extra = '\n\nUncommitted changes in the executor workspace (git diff HEAD):\n' + await run(['diff', '--no-color', 'HEAD'], buffer)
-  const untrackedFiles = splitNul(await run(['ls-files', '--others', '--exclude-standard', '-z', '--full-name'], buffer))
-  const untrackedDirs = splitNul(await run(['ls-files', '--others', '--directory', '--exclude-standard', '-z', '--full-name'], buffer))
-    .map((name) => name.replace(/\/+$/g, ''))
-    .filter((name) => name.length > 0 && !untrackedFiles.includes(name))
-  const untracked = untrackedDirs.concat(untrackedFiles)
   if (untracked.length > 0) {
     let toplevel = ''
     if (source.kind !== 'remote') {

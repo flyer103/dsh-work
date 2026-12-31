@@ -988,7 +988,7 @@ test('review detail shows an unable-to-review result with its reason', () => {
     agents: [{ id: 'remote-reviewer', name: 'Remote Reviewer', kind: 'remote' }],
   }))
   const text = collectTreeText(tree)
-  assert.ok(text.includes('无法评审'))
+  assert.equal(text.split('无法评审').length - 1, 1)
   assert.ok(text.includes('交付的 commit 不存在'))
   assert.equal(text.includes('delivered commit is missing'), false)
   assert.ok(text.includes('交付版本'))
@@ -1060,13 +1060,33 @@ test('active columns, timestamps, event values, and card chrome follow the visua
   assert.ok(highText.includes('提问：需要确认口径'))
   const unableCard = expandTree(api.TaskCard({
     t: tZh,
-    task: { id: 't3', title: '核对说明', status: 'review', priority: 'normal', attempts: 1 },
-    reviews: [{ status: 'unavailable', verdict: 'unavailable' }],
+    task: { id: 't3', title: '核对说明', status: 'review', priority: 'normal', attempts: 1, result: { completedAt: 20 } },
+    reviews: [{ reviewerId: 'r1', status: 'unavailable', verdict: 'unavailable', resultCompletedAt: 20, startedAt: 21 }],
   }))
   const unableText = collectTreeText(unableCard)
   assert.ok(unableText.includes('无法评审'))
+  const rerunCard = expandTree(api.TaskCard({
+    t: tZh,
+    task: { id: 't4', title: '复核说明', status: 'review', priority: 'normal', attempts: 1, result: { completedAt: 20 } },
+    reviews: [
+      { reviewerId: 'r1', status: 'unavailable', verdict: 'unavailable', resultCompletedAt: 20, startedAt: 21 },
+      { reviewerId: 'r1', status: 'completed', verdict: 'pass', resultCompletedAt: 20, startedAt: 30 },
+    ],
+  }))
+  assert.equal(collectTreeText(rerunCard).includes('无法评审'), false)
+  const doneCard = expandTree(api.TaskCard({
+    t: tZh,
+    task: { id: 't5', title: '已验收说明', status: 'done', priority: 'normal', attempts: 1, result: { completedAt: 20 } },
+    reviews: [
+      { reviewerId: 'r1', status: 'unavailable', verdict: 'unavailable', resultCompletedAt: 10, startedAt: 11 },
+      { reviewerId: 'r1', status: 'completed', verdict: 'pass', resultCompletedAt: 20, startedAt: 30 },
+    ],
+  }))
+  assert.equal(collectTreeText(doneCard).includes('无法评审'), false)
   assert.equal(api.localizeUnavailableReason('delivered commit is missing', tZh), '交付的 commit 不存在')
   assert.equal(api.localizeUnavailableReason('delivered commit a1b2c3d4e5f6789012345678abcdef0123456789 is missing', tZh), '交付的 commit 不存在：a1b2c3d4e5f6789012345678abcdef0123456789')
+  assert.equal(api.localizeUnavailableReason('executor workspace is missing, so the recorded delivery base cannot be read', tZh), '执行工作区缺失：因此无法读取已记录的交付基线')
+  assert.equal(api.localizeUnavailableReason('cannot access delivered work', tZh), 'cannot access delivered work')
   assert.equal(api.ZH['card.unavailable'], '无法评审')
   assert.ok(!source.includes('智能体'))
   assert.ok(!source.includes('进入 review'))

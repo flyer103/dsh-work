@@ -860,7 +860,7 @@ test('uncommitted capture failure marks the delivery unavailable', async (t) => 
     agents: [{ id: 'local-worker', kind: 'local', cwd: repo }],
     base,
     async runLocalGit(cwd, args) {
-      if (args[0] === 'status' || (args[0] === 'diff' && args.includes('HEAD') && !args.includes('--stat'))) {
+      if (args.includes('status') || (args[0] === 'diff' && args.includes('HEAD') && !args.includes('--stat'))) {
         const error = new Error('git status timed out')
         error.code = 'ETIMEDOUT'
         throw error
@@ -931,6 +931,26 @@ test('deleted git workspace with a recorded base is unavailable and does not rej
   assert.equal(reviews[0].verdict, 'unavailable')
   assert.equal(board.service.getTask(task.id).task.status, 'review')
   assert.equal(board.service.getTask(task.id).events.some((event) => event.type === 'task.rejected'), false)
+})
+
+test('untracked-only delivery is captured even when status hides untracked files', async (t) => {
+  const root = tempDir(t)
+  const repo = initRepo(join(root, 'worker'))
+  git(repo, ['config', 'status.showUntrackedFiles', 'no'])
+  const base = commitFile(repo, 'README.md', 'base\n', 'base')
+  mkdirSync(join(repo, 'notes'))
+  writeFileSync(join(repo, 'notes', 'only-untracked.txt'), 'untracked-only-token\n')
+  const captured = await captureDeliveredRevision({
+    task: { sessionId: 'agent:local-worker', workspace: { cwd: repo } },
+    agents: [{ id: 'local-worker', kind: 'local', cwd: repo }],
+    base,
+  })
+  assert.equal(captured.ok, true)
+  assert.equal(captured.noCodeChanges, false)
+  assert.equal(captured.patch.includes('No code changes in this delivery'), false)
+  assert.ok(captured.patch.includes('notes/only-untracked.txt'))
+  assert.ok(captured.patch.includes('untracked-only-token'))
+  assert.equal(captured.patch.includes('- notes (directory'), false)
 })
 
 test('untracked files are listed in the delivered patch', async (t) => {

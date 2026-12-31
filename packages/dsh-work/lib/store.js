@@ -4,6 +4,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { normalizeReviewAgent } from './review.js'
 import { normalizeEnvironments, resolveAgentEnvironments } from './environments.js'
+import { normalizeDelivery } from './delivery.js'
 
 export const STATE_VERSION = 1
 export const DEFAULT_FILE_NAME = 'board.json'
@@ -13,8 +14,8 @@ const PRIORITIES = ['low', 'normal', 'high', 'urgent']
 const ASSIGNEE_KINDS = ['unassigned', 'agent', 'session', 'human']
 const ACTOR_KINDS = ['human', 'agent', 'system']
 const RUN_STATUSES = ['running', 'completed', 'blocked', 'failed', 'expired', 'cancelled']
-export const REVIEW_STATUSES = Object.freeze(['running', 'completed', 'failed', 'timeout', 'cancelled'])
-export const REVIEW_VERDICTS = Object.freeze(['pass', 'fail', 'unknown'])
+export const REVIEW_STATUSES = Object.freeze(['running', 'completed', 'failed', 'timeout', 'cancelled', 'unavailable'])
+export const REVIEW_VERDICTS = Object.freeze(['pass', 'fail', 'unknown', 'unavailable'])
 export const EXECUTION_STATUSES = Object.freeze(['running', 'completed', 'blocked', 'failed', 'timeout', 'cancelled'])
 
 function isPlainObject(value) {
@@ -152,7 +153,7 @@ function normalizeEvent(raw) {
 
 function normalizeReview(id, raw) {
   const startedAt = finiteNumber(raw.startedAt, 0)
-  return {
+  const record = {
     id,
     taskId: typeof raw.taskId === 'string' ? raw.taskId : '',
     resultCompletedAt: finiteNumber(raw.resultCompletedAt, 0),
@@ -169,6 +170,9 @@ function normalizeReview(id, raw) {
     startedAt,
     endedAt: typeof raw.endedAt === 'number' && Number.isFinite(raw.endedAt) ? raw.endedAt : null,
   }
+  const delivery = normalizeDelivery(raw.delivery)
+  if (delivery) record.delivery = delivery
+  return record
 }
 
 function normalizeExecution(id, raw) {

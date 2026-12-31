@@ -479,6 +479,13 @@ export class WorkBoardService {
         startedAt: at,
         endedAt: null,
       }
+      if (isPlainObject(input.delivery) && (input.delivery.kind === 'git' || input.delivery.kind === 'none')) {
+        record.delivery = {
+          kind: input.delivery.kind,
+          branch: typeof input.delivery.branch === 'string' && input.delivery.branch.length > 0 ? input.delivery.branch : null,
+          commit: typeof input.delivery.commit === 'string' && input.delivery.commit.length > 0 ? input.delivery.commit : null,
+        }
+      }
       this._state.reviews[id] = record
       return clone(record)
     })

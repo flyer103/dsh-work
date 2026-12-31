@@ -223,12 +223,16 @@ window.__ModuleLoader__.load({
           failed: 'Failed',
           timeout: 'Timed out',
           cancelled: 'Cancelled',
+          unavailable: 'Unable to review',
         },
         verdict: {
           pass: 'Pass',
           fail: 'Fail',
           unknown: 'No verdict',
+          unavailable: 'Unable to review',
         },
+        delivery: 'Delivered revision',
+        unavailableReason: 'Unable to review',
         trigger: {
           auto: 'Automatic',
           manual: 'Manual',
@@ -590,12 +594,16 @@ window.__ModuleLoader__.load({
           failed: '失败',
           timeout: '超时',
           cancelled: '已取消',
+          unavailable: '无法评审',
         },
         verdict: {
           pass: '通过',
           fail: '不通过',
           unknown: '无结论',
+          unavailable: '无法评审',
         },
+        delivery: '交付版本',
+        unavailableReason: '无法评审',
         trigger: {
           auto: '自动',
           manual: '手动',
@@ -936,6 +944,7 @@ window.__ModuleLoader__.load({
       .dw-run-status--running { color: var(--dsw-alias-state-warning-primary, #a15c00); }
       .dw-run-status--completed { color: var(--dsw-alias-state-success-primary, #29805d); }
       .dw-run-status--failed { color: var(--dsw-alias-state-error-primary, #c83c3c); }
+      .dw-run-status--unavailable { color: var(--dsw-alias-state-warning-primary, #a15c00); }
       .dw-run-status--blocked, .dw-run-status--expired { color: var(--dsw-alias-state-warning-primary, #a15c00); }
       .dw-run-list, .dw-event-list, .dw-list { display: flex; flex-direction: column; gap: .375rem; margin: 0; padding: 0; list-style: none; }
       .dw-run { padding: .5rem .5625rem; background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.06)); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.16)); border-radius: .5625rem; }
@@ -975,6 +984,10 @@ window.__ModuleLoader__.load({
       .dw-review-kind { color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .6875rem; }
       .dw-review-env { color: var(--dsw-alias-label-secondary, #68707c); background: var(--dsw-alias-bg-layer-1, #fff); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.16)); border-radius: 999px; padding: .0625rem .375rem; font-size: .6875rem; white-space: nowrap; }
       .dw-review-verdict { color: var(--dsw-alias-label-secondary, #68707c); font-size: .75rem; font-weight: 600; }
+      .dw-review-verdict--unavailable { color: var(--dsw-alias-state-warning-primary, #a15c00); }
+      .dw-review--unavailable { border-color: color-mix(in srgb, var(--dsw-alias-state-warning-primary, #a15c00) 45%, transparent); }
+      .dw-review-delivery { margin: 0; color: var(--dsw-alias-label-secondary, #68707c); font-size: .75rem; overflow-wrap: anywhere; }
+      .dw-review-unavailable { margin: 0; color: var(--dsw-alias-state-warning-primary, #a15c00); font-size: .8125rem; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
       .dw-review-meta { color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .6875rem; }
       .dw-review-summary { margin: 0; color: var(--dsw-alias-label-primary, #20242a); font-size: .8125rem; line-height: 1.5; overflow-wrap: anywhere; }
       .dw-md { color: inherit; font-size: inherit; line-height: inherit; overflow-wrap: anywhere; }
@@ -3732,20 +3745,32 @@ window.__ModuleLoader__.load({
             const kind = review && review.kind === 'remote' ? 'remote' : 'local'
             const trigger = review && review.trigger === 'manual' ? 'manual' : 'auto'
             const verdict = review && typeof review.verdict === 'string' ? review.verdict : ''
+            const unable = status === 'unavailable' || verdict === 'unavailable'
+            const delivery = review && review.delivery && typeof review.delivery === 'object' ? review.delivery : null
+            const deliveryCommit = delivery && typeof delivery.commit === 'string' ? delivery.commit : ''
+            const deliveryBranch = delivery && typeof delivery.branch === 'string' ? delivery.branch : ''
+            const deliveryText = deliveryCommit
+              ? t('review.delivery') + ': ' + (deliveryBranch ? deliveryBranch + ' @ ' : '') + deliveryCommit
+              : ''
+            const unableReason = unable
+              ? String((review && (review.error || review.summary)) || t('review.unavailableReason'))
+              : ''
             const meta = [t('review.trigger.' + trigger), review && review.startedAt ? formatTimestamp(review.startedAt, t) : ''].filter(Boolean).join(' · ')
             const reviewer = agents.find(function (agent) { return agent && agent.id === review.reviewerId })
             const reviewerEnvironment = reviewer ? agentEnvironmentName(reviewer, environments, t) : ''
-            return h('li', { key: review && review.id ? String(review.id) : 'review-' + index, className: 'dw-review' },
+            return h('li', { key: review && review.id ? String(review.id) : 'review-' + index, className: 'dw-review' + (unable ? ' dw-review--unavailable' : '') },
               h('div', { className: 'dw-review-head' },
                 h('span', { className: 'dw-review-name' }, String(review && (review.reviewerName || review.reviewerId) ? (review.reviewerName || review.reviewerId) : '')),
                 h('span', { className: 'dw-review-kind' }, t('review.kind.' + kind)),
                 reviewerEnvironment ? h('span', { className: 'dw-review-env' }, reviewerEnvironment) : null,
                 h('span', { className: 'dw-run-status dw-run-status--' + status }, t('review.status.' + status)),
-                verdict ? h('span', { className: 'dw-review-verdict' }, t('review.verdict.' + verdict)) : null
+                verdict ? h('span', { className: 'dw-review-verdict' + (verdict === 'unavailable' ? ' dw-review-verdict--unavailable' : '') }, t('review.verdict.' + verdict)) : null
               ),
               meta ? h('div', { className: 'dw-review-meta' }, meta) : null,
-              review && review.summary ? h(MarkdownSection, { t: t, source: review.summary, className: 'dw-review-summary' }) : null,
-              review && review.error ? h('p', { className: 'dw-error-note' }, String(review.error)) : null,
+              deliveryText ? h('p', { className: 'dw-review-delivery dw-mono' }, deliveryText) : null,
+              unableReason ? h('p', { className: 'dw-review-unavailable' }, unableReason) : null,
+              !unable && review && review.summary ? h(MarkdownSection, { t: t, source: review.summary, className: 'dw-review-summary' }) : null,
+              !unable && review && review.error ? h('p', { className: 'dw-error-note' }, String(review.error)) : null,
               review && review.output ? h('details', { className: 'dw-review-output' },
                 h('summary', null, t('review.output')),
                 h(CollapsibleBlock, { t: t, long: isLongSection(review.output) },

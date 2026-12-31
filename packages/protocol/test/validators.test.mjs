@@ -7,6 +7,7 @@ import {
   validateResult,
   validateTask,
   validateRun,
+  validateQuestion,
   validateEvent,
   validateCreateInput,
 } from '../src/index.js'
@@ -204,6 +205,23 @@ test('validateCreateInput covers defaults, explicit id and bounds', () => {
   ]) {
     assert.equal(shape(validateCreateInput(input)).ok, false, `input ${JSON.stringify(input)} should be invalid`)
   }
+})
+
+test('validateQuestion accepts a structured block question and rejects bad shapes', () => {
+  const question = {
+    text: 'Which API should this use?',
+    options: [
+      { label: 'Keep REST', tradeoff: 'Smaller change' },
+      { label: 'Switch to RPC', tradeoff: 'Clearer contract' },
+    ],
+    recommended: 'Keep REST',
+  }
+  assert.equal(shape(validateQuestion(question)).ok, true)
+  assert.equal(shape(validateQuestion({ text: 'x', options: [] })).ok, false)
+  assert.equal(shape(validateQuestion({ ...question, recommended: 'Other' })).ok, false)
+  assert.equal(shape(validateQuestion({ ...question, extra: true })).ok, false)
+  const { run } = validFixtures()
+  assert.equal(shape(validateRun({ ...run, question })).ok, true)
 })
 
 test('validators never throw on hostile input', () => {

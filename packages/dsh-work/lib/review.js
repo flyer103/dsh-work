@@ -381,6 +381,7 @@ export function createReviewService(options = {}) {
   const env = opts.env
   const active = new Map()
   const pending = new Set()
+  const onFinished = typeof opts.onFinished === 'function' ? opts.onFinished : null
 
   try {
     service.interruptRunningReviews(now())
@@ -440,7 +441,18 @@ export function createReviewService(options = {}) {
       onStdout: (chunk) => parser.push(chunk),
     })
     active.set(record.id, { handle, taskId: record.taskId })
-    const work = handle.promise.then((outcome) => finishReview(record.id, outcome, parser)).catch(() => {}).finally(() => {
+    const work = handle.promise.then(async (outcome) => {
+      await finishReview(record.id, outcome, parser)
+      if (!onFinished) return
+      let finished
+      try {
+        finished = service.getReview(record.id)
+      } catch {
+        return
+      }
+      if (!finished) return
+      await onFinished(finished)
+    }).catch(() => {}).finally(() => {
       active.delete(record.id)
       pending.delete(work)
     })

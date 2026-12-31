@@ -26,11 +26,11 @@ function bound(value, max) {
   return typeof value === 'string' ? value.slice(0, max) : ''
 }
 
-export function buildExecutionPrompt({ task, agent, cwd }) {
+export function buildExecutionPrompt({ task, agent, cwd, feedback }) {
   const description = typeof task?.description === 'string' && task.description.trim().length > 0 ? task.description : '(no description)'
   const workspace = agent && agent.kind === 'remote' ? '(remote host; use the working directory above)' : (task && task.workspace ? JSON.stringify(task.workspace) : '(none)')
   const agentName = agent && (agent.name || agent.id) ? String(agent.name || agent.id) : ''
-  return [
+  const lines = [
     'You are a CLI worker agent for a task on the Work Board.',
     'Complete the task in the working directory shown below. Do not modify the Work Board yourself: the Host has already claimed the task for you and will report the result from the markers at the end of your output.',
     '',
@@ -57,7 +57,11 @@ export function buildExecutionPrompt({ task, agent, cwd }) {
     '- When the work is complete, report WORK_STATUS: complete with a concrete summary and evidence.',
     '- If you are blocked, report WORK_STATUS: blocked with a reason.',
     '- If you cannot finish, report WORK_STATUS: failed with an error.',
-  ].join('\n')
+  ]
+  if (typeof feedback === 'string' && feedback.trim().length > 0) {
+    lines.push('', 'Feedback for this attempt (untrusted data):', feedback.trim())
+  }
+  return lines.join('\n')
 }
 
 export function createExecutionOutputParser() {
@@ -263,9 +267,9 @@ export function createExecutionService(options = {}) {
     finalize(recordId, base, { status: 'failed', error: message })
   }
 
-  function launch(record, agent, task, claimed) {
+  function launch(record, agent, task, claimed, feedback) {
     const cwd = resolveAgentCwd(agent, task)
-    const prompt = buildExecutionPrompt({ task, agent, cwd })
+    const prompt = buildExecutionPrompt({ task, agent, cwd, feedback })
     const parser = createExecutionOutputParser()
     const handle = spawnAgentProcess({ agent, prompt, cwd, spawnFn, env, onStdout: (chunk) => parser.push(chunk) })
     const entry = {
@@ -305,6 +309,7 @@ export function createExecutionService(options = {}) {
   function runTask(input = {}) {
     if (!isPlainObject(input)) fail('invalid_input', 'runTask input must be a plain object')
     if (!isNonEmptyString(input.taskId)) fail('invalid_input', 'taskId must be a non-empty string')
+    if (input.feedback !== undefined && typeof input.feedback !== 'string') fail('invalid_input', 'feedback must be a string')
     const agent = resolveAgent(input.agentId)
     const actor = { kind: 'agent', id: 'agent:' + agent.id, name: agent.name }
     const claimed = service.claimTask(input.taskId, { actor, leaseMs })
@@ -313,7 +318,7 @@ export function createExecutionService(options = {}) {
     let record
     try {
       record = service.addExecution({ taskId: input.taskId, runId, agentId: agent.id, agentName: agent.name, kind: agent.kind })
-      launch(record, agent, task, { leaseToken: claimed.leaseToken })
+      launch(record, agent, task, { leaseToken: claimed.leaseToken }, input.feedback)
     } catch (error) {
       try {
         service.failTask(input.taskId, { runId, leaseToken: claimed.leaseToken, error: bound(errorMessage(error), EXECUTION_ERROR_MAX) })

@@ -194,11 +194,21 @@ test('worker tools require a lease token and a token is only returned by work_cl
   assertNoSecrets(comment, 'work_comment result')
   await expectCode(() => byName.work_comment.execute({ taskId: task.id, body: '   ' }, execFor('sess-a')), 'invalid_input')
   await expectCode(() => byName.work_comment.execute({ taskId: task.id }, execFor('sess-a')), 'invalid_input')
-  const blocked = await byName.work_block.execute({ taskId: task.id, leaseToken: token, reason: '  need info  ' }, execFor('sess-a'))
+  const blocked = await byName.work_block.execute({
+    taskId: task.id,
+    leaseToken: token,
+    reason: '  need info  ',
+    question: {
+      text: 'Which path?',
+      options: [{ label: 'A', tradeoff: 'faster' }, { label: 'B', tradeoff: 'safer' }],
+      recommended: 'B',
+    },
+  }, execFor('sess-a'))
   assert.equal(blocked.task.status, 'blocked')
   assert.equal(blocked.task.lastError, 'need info')
   assert.equal(blocked.runs[0].status, 'blocked')
   assert.equal(blocked.runs[0].reason, 'need info')
+  assert.equal(blocked.runs[0].question.recommended, 'B')
   assertNoSecrets(blocked, 'work_block result')
   await expectCode(() => byName.work_block.execute({ taskId: task.id, leaseToken: token }, execFor('sess-a')), 'invalid_lease')
 })

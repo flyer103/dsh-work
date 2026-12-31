@@ -13,6 +13,7 @@ import {
   validateActor,
   validateAssignee,
   validateCreateInput,
+  validateQuestion,
   validateUpdateInput,
 } from './validators.js'
 
@@ -80,7 +81,7 @@ function publicRun(run) {
     heartbeatAt: run.heartbeatAt,
     startedAt: run.startedAt,
   }
-  for (const key of ['endedAt', 'summary', 'evidence', 'artifacts', 'error', 'reason']) {
+  for (const key of ['endedAt', 'summary', 'evidence', 'artifacts', 'error', 'reason', 'question']) {
     if (run[key] !== undefined) out[key] = clone(run[key])
   }
   return out
@@ -133,6 +134,44 @@ export function createReferenceBoard(options) {
   function parseReasonOption(value, fallback, field) {
     if (value === undefined) return fallback
     return parseTrimmed(value, field, 1, BOUNDS.reasonMax)
+  }
+
+  function parseQuestion(value) {
+    if (value === undefined) return undefined
+    if (!isPlainObject(value)) throw invalidInput('question must be a plain object')
+    const normalized = {
+      text: parseTrimmed(value.text, 'question.text', 1, BOUNDS.questionTextMax),
+      options: [],
+    }
+    if (!Array.isArray(value.options)) throw invalidInput('question.options must be an array')
+    if (value.options.length < 1 || value.options.length > BOUNDS.questionOptionMax) {
+      throw invalidInput(`question.options must contain 1..${BOUNDS.questionOptionMax} entries`)
+    }
+    const labels = new Set()
+    normalized.options = value.options.map((option, index) => {
+      if (!isPlainObject(option)) throw invalidInput(`question.options[${index}] must be a plain object`)
+      for (const key of Object.keys(option)) {
+        if (key !== 'label' && key !== 'tradeoff') throw invalidInput(`question.options[${index}].${key} is not allowed`)
+      }
+      const label = parseTrimmed(option.label, `question.options[${index}].label`, 1, BOUNDS.questionLabelMax)
+      if (labels.has(label)) throw invalidInput('question.options labels must be unique')
+      labels.add(label)
+      return {
+        label,
+        tradeoff: parseTrimmed(option.tradeoff, `question.options[${index}].tradeoff`, 1, BOUNDS.questionTradeoffMax),
+      }
+    })
+    for (const key of Object.keys(value)) {
+      if (key !== 'text' && key !== 'options' && key !== 'recommended') throw invalidInput(`question.${key} is not allowed`)
+    }
+    if (value.recommended !== undefined) {
+      const recommended = parseTrimmed(value.recommended, 'question.recommended', 1, BOUNDS.questionLabelMax)
+      if (!labels.has(recommended)) throw invalidInput('question.recommended must match one option label')
+      normalized.recommended = recommended
+    }
+    const checked = validateQuestion(normalized)
+    if (!checked.ok) throw validationFailure(checked.errors)
+    return normalized
   }
 
   function normalizeEvidence(evidence) {
@@ -219,6 +258,14 @@ export function createReferenceBoard(options) {
     const normalized = validateActorOrThrow(actor)
     if (normalized.kind !== 'human') {
       throw new WorkBoardError('forbidden', 'operation requires a human actor')
+    }
+    return normalized
+  }
+
+  function requireHumanOrSystem(actor) {
+    const normalized = validateActorOrThrow(actor)
+    if (normalized.kind !== 'human' && normalized.kind !== 'system') {
+      throw new WorkBoardError('forbidden', 'operation requires a human or system actor')
     }
     return normalized
   }
@@ -426,7 +473,7 @@ export function createReferenceBoard(options) {
     expireDue(at)
     const task = lookupTask(taskId)
     const opts = normalizeOptions(options)
-    const actor = requireHuman(opts.actor)
+    const actor = requireHumanOrSystem(opts.actor)
     if (task.status !== 'open' && task.status !== 'blocked') {
       throw new WorkBoardError('invalid_state', `cannot assign a task in status ${task.status}`)
     }
@@ -598,18 +645,22 @@ export function createReferenceBoard(options) {
     const opts = normalizeOptions(options)
     const run = requireLease(task, opts)
     const reason = parseTrimmed(opts.reason, 'reason', 1, BOUNDS.reasonMax)
+    const question = parseQuestion(opts.question)
     run.status = 'blocked'
     run.endedAt = at
     run.reason = reason
+    if (question !== undefined) run.question = clone(question)
     task.status = 'blocked'
     task.activeRunId = null
     task.lastError = reason
     task.revision += 1
     task.updatedAt = at
-    appendEvent('run.blocked', task.id, run.id, run.actor, at, {
+    const data = {
       runId: run.id,
       reason,
-    })
+    }
+    if (question !== undefined) data.question = clone(question)
+    appendEvent('run.blocked', task.id, run.id, run.actor, at, data)
     return buildView(task)
   }
 
@@ -664,7 +715,7 @@ export function createReferenceBoard(options) {
     expireDue(at)
     const task = lookupTask(taskId)
     const opts = normalizeOptions(options)
-    const actor = requireHuman(opts.actor)
+    const actor = requireHumanOrSystem(opts.actor)
     if (task.status !== 'review') {
       throw new WorkBoardError('task_not_in_review', `task is ${task.status}, not review`)
     }

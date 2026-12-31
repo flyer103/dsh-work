@@ -23,7 +23,8 @@ dsh plugin --profile desktop add link:/absolute/path/to/dsh-work/packages/dsh-wo
 1. 在 **Work board** 创建任务（标题、描述、优先级、可选 workspace）。
 2. 点击 **Run in new session**。Host 创建 DSH Session，用新的 run 与 lease token 认领任务，并向该 Session 排队 worker prompt。
 3. worker 使用看板工具（`work_heartbeat`、`work_complete` 等）。完成后任务进入 **review**，不是 done。
-4. 人在任务详情点击 **Accept** 或 **Reject**。Reject 会带原因把任务退回 `open`。
+4. 人在任务详情点击 **Accept** 或 **Reject**。Reject 会记录原因，并由 Host 把原 Session 带着该原因和上次结果摘要重新派发。
+5. worker 调用 `work_block` 后，详情会显示原因和可选的结构化问题。**回答并继续** 会记录回答、解除阻塞，并把任务交回原 Session（原 Session 已不存在时，用同一 workspace 新建 Session）。
 
 已添加 CLI agent 后，open 任务可改用 **使用 Agent 运行…**；每个任务可选择哪些 **评审 Agent** 在进入 **review** 时自动运行，也可点击 **发起智能体评审** 手动只运行选中项。评审结论仅作参考，不会阻断 Accept/Reject。详见 [Agent 池：执行与评审](#agent-池执行与评审)。
 
@@ -39,7 +40,7 @@ dsh plugin --profile desktop add link:/absolute/path/to/dsh-work/packages/dsh-wo
 | `work_claim` | 认领未分配或匹配的 open 任务；返回 lease token |
 | `work_heartbeat` | 延长 active run 租约 |
 | `work_complete` | 带 summary、可选 evidence/artifacts 结束；任务进入 review |
-| `work_block` | 请求人工输入；任务进入 blocked |
+| `work_block` | 请求人工输入；任务进入 blocked。可选 `question`：`{ text, options: [{ label, tradeoff }], recommended? }` |
 | `work_fail` | 报告失败尝试；任务回到 open 并写入 `lastError` |
 | `work_comment` | 追加评论，不改变状态 |
 
@@ -53,7 +54,7 @@ Client UI 使用三个 owner 路由：
 |---|---|---|
 | GET | `/dsh-work/api/state` | `{ board, tasks, workspaces, serverTime, agents, taskAgents, reviews, executions }` |
 | GET | `/dsh-work/api/task?taskId=...` | `{ task, runs, events, reviews, executions, taskAgents }` |
-| POST | `/dsh-work/api/action` | `create-task`、`assign-task`、`update-task`、`start-task`、`run-agent`、`accept-task`、`reject-task`、`unblock-task`、`cancel-task`、`comment-task`、`run-review`、`set-task-agents`、`save-agent`、`delete-agent`；旧 `save-reviewer`/`delete-reviewer` 仍作为别名接受 |
+| POST | `/dsh-work/api/action` | `create-task`、`assign-task`、`update-task`、`start-task`、`run-agent`、`accept-task`、`reject-task`、`unblock-task`、`answer-block`、`cancel-task`、`comment-task`、`run-review`、`set-task-agents`、`save-agent`、`delete-agent`；旧 `save-reviewer`/`delete-reviewer` 仍作为别名接受 |
 
 所有请求要求 `x-dsh-work: 1`；POST 要求 `content-type: application/json`、存在 Origin 时与 Host 同源、请求体 ≤1 MiB。这些是 CSRF/本地进程护栏，**不是**用户认证；DSH 自身的 Web 认证先执行，插件路由不受其覆盖。不要在不可信网络上暴露 DSH Host；威胁模型见规范。
 
@@ -124,7 +125,7 @@ REVIEW_VERDICT: pass|fail
 REVIEW_SUMMARY: <one-line summary>
 ```
 
-缺少标记时 verdict 为 `unknown`；非零退出为 `failed`；超过 `timeoutSeconds` 为 `timeout`。标记从完整 stdout 流式解析；保存的 stdout（最多 20000 字符）与摘要写入 `board.json` 的 `reviews`，并展示在任务详情。评审记录独立于协议的 Task/Run/Event 存储，不改变任务状态、revision 或事件，也不会阻断人工验收。
+缺少标记时 verdict 为 `unknown`；非零退出为 `failed`；超过 `timeoutSeconds` 为 `timeout`。标记从完整 stdout 流式解析；保存的 stdout（最多 20000 字符）与摘要写入 `board.json` 的 `reviews`，并展示在任务详情。评审记录仍独立于协议的 Task/Run/Event。`pass` 或 `unknown` 不改动任务。已完成的 `fail` 按驳回处理：Host 以 system actor 记录 `task.rejected` 和评审摘要，并把原 Session 带着评审摘要和完整输出重新派发。进入 `done` 仍须人工验收。自动返工最多 3 次尝试，之后任务保持 `open` 并分配给人工，标记为需要人工决定。
 
 **任务级选择。** `taskAgents` 以任务 ID 为键保存 `{ executeAgentId?, reviewAgentIds? }`。它是插件元数据，不是协议字段：不改变任务状态、revision、`updatedAt` 或事件。`executeAgentId` 只是 UI 默认选中项，不会启动任务或占用 assignee。已删除 agent 的 id 在解析选择时被忽略；删除 agent 不会取消进行中的执行或评审。
 
@@ -134,6 +135,6 @@ REVIEW_SUMMARY: <one-line summary>
 
 2026-12-29 在 DSH 0.4.1-alpha.1 Desktop 上验证：侧栏入口、主面板渲染、任务显示、**Run in new session**、真实 worker `work_heartbeat` + `work_complete`、UI 更新到 review、人工 **Accept** 到 done。2026-12-30 在 DSH 0.4.1-alpha.1 Desktop 上验证 Agent 池与面板内设置：Work board 头部显示 **看板 / 设置** 页签（没有 DSH 系统 Settings 分区）；在设置页签用 **Claude Code** 预置和“高级选项”添加远程 Claude agent（SSH 别名 `vultr`、工作目录 `/tmp`、超时 `120`），保存并带确认地删除；**使用 Agent 运行…** 通过 `ssh -o BatchMode=yes` 执行（`completed` 执行记录），自动触发的评审返回 `REVIEW_VERDICT: pass`（`Automatic`，`Completed`）。同一会话中较早还验证了本地 Node 执行与任务级评审选择（仅选中 agent 自动运行、手动评审运行子集、显式空选择跳过自动评审）。还验证了 Agent 发现：本机列出 **Claude Code / Codex CLI / Pi / Kimi Code**，远程 `vultr` 列出 **Claude Code / Codex CLI / Pi**，一键添加创建 `local-pi`、`local-kimi`、`vultr-claude`；用 `local-pi` 执行任务成功并通过自动评审，Pi 使用已配置的 DeepSeek V4.1 Flash 默认模型（`deepseek-flash`）。另用 `local-kimi` 执行任务成功，自动评审 `Pass`，并人工 `Accept` 到 `done`。环境管理也已验证：已有远程 agent 迁移到派生的 SSH 环境；新增 **Vultr Test**（SSH Host `vultr`）后自动扫描出 Claude Code / Codex CLI / Pi，一键添加保存绑定到 `vultr-test` 的 `vultr-pi`，删除使用中的环境被拒绝，任务选择器显示 Local / Vultr Test 环境标签；测试后已恢复测试前看板数据。
 
-已知边界（v0.1）：单 Host/单写者；JSON 台账；无多用户鉴权、分布式远程 worker 池、多主机看板、worktree、自动派发循环、拆解、PR gate 或任务删除。不会把 Session 状态推断为完成；worker 必须调用终态工具，否则租约过期。CLI 执行依靠协议 claim 与单 run 单 agent（同一任务不能并行多个 agent）；远程进程可能在 Host 崩溃后继续存活；执行超时使用 agent 的单一 `timeoutSeconds`（长任务请调大）。智能体评审仅作建议，使用本地进程或 `ssh`（无 HTTP agent 协议、重试、quorum 或门禁），评审输出保存在看板文件中。DSH 仍为 alpha，UI/Session API 可能变化。
+已知边界（v0.1）：单 Host/单写者；JSON 台账；无多用户鉴权、分布式远程 worker 池、多主机看板、worktree、拉取式自动派发、拆解、PR gate 或任务删除。阻塞/驳回/评审失败后的返工是 Host 策略，上限为 3 次尝试。不会把 Session 状态推断为完成；worker 必须调用终态工具，否则租约过期。CLI 执行依靠协议 claim 与单 run 单 agent（同一任务不能并行多个 agent）；远程进程可能在 Host 崩溃后继续存活；执行超时使用 agent 的单一 `timeoutSeconds`（长任务请调大）。智能体评审仅作建议，使用本地进程或 `ssh`（无 HTTP agent 协议、重试、quorum 或门禁），评审输出保存在看板文件中。DSH 仍为 alpha，UI/Session API 可能变化。
 
 协议、一致性套件、设计记录与路线图见[仓库](https://github.com/flyer103/dsh-work)。MIT。

@@ -864,9 +864,9 @@ test('blocked detail with a question leads with answer and hides unblock from th
       }],
       events: [],
     },
-    reviews: [],
+    reviews: [{ id: 'rev_old', reviewerId: 'local-codex', reviewerName: 'Codex CLI', status: 'completed', verdict: 'fail', summary: '上一轮需要补充权限口径。' }],
     executions: [],
-    agents: [],
+    agents: [{ id: 'local-codex', name: 'Codex CLI', kind: 'local' }],
   }))
   const text = collectTreeText(tree)
   assert.ok(text.includes('回答并继续'))
@@ -887,6 +887,17 @@ test('blocked detail with a question leads with answer and hides unblock from th
   assert.ok(titles.indexOf('任务描述与运行信息') < titles.findIndex(function (title) { return title.indexOf('活动记录') === 0 }))
   assert.ok(!titles.includes('结果'))
   assert.ok(text.includes('需要一份安全说明'))
+  let reviewsDetails = null
+  walkTree(tree, function (entry) {
+    const className = entry.props && entry.props.className ? String(entry.props.className) : ''
+    if (entry.type === 'details' && className.indexOf('dw-reviews') !== -1) reviewsDetails = entry
+  })
+  assert.ok(reviewsDetails)
+  assert.equal(reviewsDetails.props.open, undefined)
+  assert.ok(titles.includes('Agent 评审'))
+  assert.ok(text.indexOf('请确认按哪种口径撰写？') < text.indexOf('Agent 评审'))
+  assert.ok(text.indexOf('回答并继续') < text.indexOf('Agent 评审'))
+  assert.ok(text.indexOf('Agent 评审') < text.indexOf('任务描述与运行信息'))
 })
 
 test('review detail shows result and reviews before the collapsed description', () => {
@@ -1007,5 +1018,8 @@ test('active columns, timestamps, event values, and card chrome follow the visua
   assert.ok(!source.includes('智能体'))
   assert.ok(!source.includes('进入 review'))
   assert.equal(api.ZH['review.selectionSummary'], '评审 Agent：{count} 个已选')
+  assert.equal(api.ZH['review.title'], 'Agent 评审')
+  assert.equal(api.EN['review.title'], 'Agent reviews')
+  assert.ok(!api.CSS.includes('text-transform: uppercase'))
   assert.equal(api.ZH['agents.hint'].includes('之后可在任务执行与评审时选择使用这些 Agent'), true)
 })

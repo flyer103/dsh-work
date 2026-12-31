@@ -899,7 +899,7 @@ window.__ModuleLoader__.load({
       .dw-status { display: inline-flex; align-items: center; padding: .125rem .5625rem; color: var(--dsw-alias-label-secondary, #68707c); background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.1)); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.2)); border-radius: 999px; font-size: .71875rem; font-weight: 600; line-height: 1.5; white-space: nowrap; }
       .dw-section { margin-top: .875rem; padding-top: .75rem; border-top: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.16)); }
       .dw-detail-scroll > .dw-section:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
-      .dw-section-title { margin: 0 0 .5rem; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .6875rem; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; line-height: 1.4; }
+      .dw-section-title { margin: 0 0 .5rem; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .6875rem; font-weight: 650; letter-spacing: .02em; line-height: 1.4; }
       .dw-muted { margin: 0; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .8125rem; line-height: 1.55; }
       .dw-hint { margin: 0 0 .375rem; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .75rem; line-height: 1.5; overflow-wrap: anywhere; }
       .dw-detail-minilabel { color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .75rem; font-weight: 600; line-height: 1.45; }
@@ -956,7 +956,7 @@ window.__ModuleLoader__.load({
       .dw-event-meta { color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .6875rem; line-height: 1.45; overflow-wrap: anywhere; }
       .dw-event-data { margin-top: .125rem; color: var(--dsw-alias-label-secondary, #68707c); font-size: .75rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
       .dw-event-data .dw-md-h, .dw-event-data .dw-md-h1, .dw-event-data .dw-md-h2, .dw-event-data .dw-md-h3, .dw-event-data .dw-md-h4, .dw-event-data .dw-md-h5, .dw-event-data .dw-md-h6 { margin: .25rem 0; font-size: inherit; font-weight: 650; }
-      .dw-activity-summary { display: flex; align-items: center; gap: .5rem; min-height: 2rem; cursor: pointer; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .6875rem; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; line-height: 1.4; list-style: none; }
+      .dw-activity-summary { display: flex; align-items: center; gap: .5rem; min-height: 2rem; cursor: pointer; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .6875rem; font-weight: 650; letter-spacing: .02em; line-height: 1.4; list-style: none; }
       .dw-activity-summary::-webkit-details-marker { display: none; }
       .dw-activity-summary::before { content: '▸'; font-size: .75rem; letter-spacing: 0; }
       .dw-activity[open] .dw-activity-summary::before { content: '▾'; }
@@ -1750,6 +1750,63 @@ window.__ModuleLoader__.load({
       }
     }
 
+    function mdCharAt(source, index) {
+      if (index < 0 || index >= source.length) return ''
+      return source.charAt(index)
+    }
+
+    function isMdSpace(ch) {
+      return ch === '' || /\s/.test(ch)
+    }
+
+    function isMdPunct(ch) {
+      if (!ch || isMdSpace(ch)) return false
+      if (/^[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]$/.test(ch)) return true
+      try { return /\p{P}/u.test(ch) } catch (error) { return false }
+    }
+
+    function delimiterRunLength(source, index) {
+      const ch = source.charAt(index)
+      if (ch !== '*' && ch !== '_') return 0
+      let length = 1
+      while (source.charAt(index + length) === ch) length += 1
+      return length
+    }
+
+    function delimiterFlanking(source, index, length) {
+      const before = mdCharAt(source, index - 1)
+      const after = mdCharAt(source, index + length)
+      const left = !isMdSpace(after) && (!isMdPunct(after) || isMdSpace(before) || isMdPunct(before))
+      const right = !isMdSpace(before) && (!isMdPunct(before) || isMdSpace(after) || isMdPunct(after))
+      return { left: left, right: right }
+    }
+
+    function canOpenDelimiter(source, index, length, marker) {
+      const flank = delimiterFlanking(source, index, length)
+      if (marker === '_') return flank.left && (!flank.right || isMdPunct(mdCharAt(source, index - 1)))
+      return flank.left
+    }
+
+    function canCloseDelimiter(source, index, length, marker) {
+      const flank = delimiterFlanking(source, index, length)
+      if (marker === '_') return flank.right && (!flank.left || isMdPunct(mdCharAt(source, index + length)))
+      return flank.right
+    }
+
+    function findClosingDelimiter(source, from, marker, minLength) {
+      let index = from
+      while (index < source.length) {
+        if (source.charAt(index) !== marker) {
+          index += 1
+          continue
+        }
+        const run = delimiterRunLength(source, index)
+        if (run >= minLength && canCloseDelimiter(source, index, run, marker)) return index
+        index += run
+      }
+      return -1
+    }
+
     function renderInlineMarkdown(text) {
       const source = String(text || '')
       const nodes = []
@@ -1797,24 +1854,29 @@ window.__ModuleLoader__.load({
             }
           }
         }
-        if ((ch === '*' || ch === '_') && source.charAt(i + 1) === ch) {
-          const marker = ch + ch
-          const close = source.indexOf(marker, i + 2)
-          if (close !== -1 && close > i + 2) {
-            flush()
-            nodes.push(h.apply(null, ['strong', null].concat(renderInlineMarkdown(source.slice(i + 2, close)))))
-            i = close + 2
-            continue
+        if (ch === '*' || ch === '_') {
+          const run = delimiterRunLength(source, i)
+          if (run >= 2 && canOpenDelimiter(source, i, run, ch)) {
+            const close = findClosingDelimiter(source, i + run, ch, 2)
+            if (close !== -1 && close > i + run) {
+              flush()
+              nodes.push(h.apply(null, ['strong', null].concat(renderInlineMarkdown(source.slice(i + 2, close)))))
+              i = close + 2
+              continue
+            }
           }
-        }
-        if ((ch === '*' || ch === '_') && source.charAt(i + 1) !== ' ' && source.charAt(i + 1) !== ch) {
-          const close = source.indexOf(ch, i + 1)
-          if (close !== -1 && close > i + 1 && source.charAt(close - 1) !== ' ') {
-            flush()
-            nodes.push(h.apply(null, ['em', null].concat(renderInlineMarkdown(source.slice(i + 1, close)))))
-            i = close + 1
-            continue
+          if (canOpenDelimiter(source, i, run, ch)) {
+            const close = findClosingDelimiter(source, i + run, ch, 1)
+            if (close !== -1 && close > i + run) {
+              flush()
+              nodes.push(h.apply(null, ['em', null].concat(renderInlineMarkdown(source.slice(i + 1, close)))))
+              i = close + 1
+              continue
+            }
           }
+          buffer += source.slice(i, i + run)
+          i += run
+          continue
         }
         buffer += ch
         i += 1
@@ -3693,10 +3755,15 @@ window.__ModuleLoader__.load({
             )
           })))
         }
-        var reviewsSection = h('section', { className: 'dw-section' },
-          h('h3', { className: 'dw-section-title' }, t('review.title')),
-          ...reviewChildren
-        )
+        var reviewsSection = task.status === 'blocked'
+          ? h('details', { className: 'dw-section dw-activity dw-reviews' },
+            h('summary', { className: 'dw-activity-summary' }, t('review.title')),
+            h('div', { className: 'dw-activity-body' }, ...reviewChildren)
+          )
+          : h('section', { className: 'dw-section' },
+            h('h3', { className: 'dw-section-title' }, t('review.title')),
+            ...reviewChildren
+          )
       } else {
         var reviewsSection = null
       }

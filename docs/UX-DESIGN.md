@@ -113,7 +113,7 @@ After a successful action the state and the open inspector refresh:
 
 1. **Header** — status badge, priority, title, task id/revision, close. Sticky at the top of the inspector.
 2. **Actions** — primary/secondary/overflow as above; inline reveal forms directly below the action row; current error banner above actions.
-3. **Result / reviews** — for `review`, `done`, `blocked`, and `cancelled`, Result (summary, evidence, artifacts) and agent review verdicts come first. This is the main reading surface after a worker finishes.
+3. **Result / reviews** — for `review`, `done`, `blocked`, and `cancelled`, Result (summary, evidence, artifacts) and agent review verdicts come first. This is the main reading surface after a worker finishes. On a blocked task the Agent reviews section stays collapsed so the question and answer remain first.
 4. **Description** — visible for `open` and `in_progress`; empty descriptions show a quiet placeholder. Other statuses keep description, run info, and metadata in a collapsed **Task description and run info** section.
 5. **Run** — inside that collapsed section when a run exists: active/last run status, session id + Copy, attempts, error/block reason. Run id, lease expiry, and revision stay in the collapsed metadata. Run summary is shown only when it differs from the result summary. Multiple runs are shown compactly, newest first.
 6. **Activity** — a native `<details>` disclosure, collapsed by default, labelled with event count; event rows use the same human labels and concise summaries as today but are not in the way.

@@ -1,6 +1,6 @@
 {
   "name": "@flyer103/work-board-conformance",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Executable conformance suite for Work Board Protocol v0.1 implementations.",
   "license": "MIT",
   "type": "module",

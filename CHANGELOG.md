@@ -6,6 +6,22 @@
 
 * **Feedback loop for blocked and rejected work** — `work_block` accepts an optional structured question; answering it, a human reject, or an agent review `fail` re-dispatches the original session with the feedback. Review fail rejects as a system actor. After 3 attempts the open task is assigned to a human for a decision. Only a human accept still moves a task to `done`.
 
+## [0.2.0](https://github.com/flyer103/dsh-work/compare/v0.1.1...v0.2.0) (2026-12-31)
+
+
+### Features
+
+* add CLI agent pool, discovery, and environments ([#4](https://github.com/flyer103/dsh-work/issues/4)) ([24833f2](https://github.com/flyer103/dsh-work/commit/24833f24b493ba40836db3402fd647a0b601282c))
+* add update-task capability ([#3](https://github.com/flyer103/dsh-work/issues/3)) ([f3f01bb](https://github.com/flyer103/dsh-work/commit/f3f01bb9fcac0791c310dab87efff63179bd22b1))
+* **ui:** fix blocked-question actions and detail section order ([#8](https://github.com/flyer103/dsh-work/issues/8)) ([921bfb3](https://github.com/flyer103/dsh-work/commit/921bfb3c665d1891fbf1831619b2d8f87a15a206))
+* **ui:** redesign Work board interaction with HIG layout ([#1](https://github.com/flyer103/dsh-work/issues/1)) ([8976d0e](https://github.com/flyer103/dsh-work/commit/8976d0e046c3909a5062cde48a9d0f317684d554))
+* **ui:** render task markdown and improve card readability ([#7](https://github.com/flyer103/dsh-work/issues/7)) ([bbe598a](https://github.com/flyer103/dsh-work/commit/bbe598aad59335596019492cc66e6140cec5142f))
+
+
+### Bug Fixes
+
+* **ui:** keep the settings page scrollable for long agent lists ([#5](https://github.com/flyer103/dsh-work/issues/5)) ([c537728](https://github.com/flyer103/dsh-work/commit/c5377284019ba8a0db75c18c3bf541fcd24ce222))
+
 ## 0.1.1 (2026-12-30)
 
 ### Bug Fixes

@@ -186,10 +186,29 @@ test('card snippet prefers blocked reason, then rejection, then result summary',
     status: 'open',
     result: { summary: '## Finished the work\nmore', rejectionReason: 'Please add **tests**' },
   }), 'Please add tests')
+  const tEn = function (key) { return api.EN[key] || key }
+  const tZh = function (key) { return api.ZH[key] || key }
+  assert.equal(api.cardSnippet({
+    status: 'blocked',
+    lastError: 'Need the lease timeout?\nsecond line',
+    result: { summary: 'done', rejectionReason: 'nope' },
+  }, tEn), 'Question: Need the lease timeout?')
+  assert.equal(api.cardSnippet({
+    status: 'blocked',
+    lastError: '需要确认权限口径',
+  }, tZh), '提问：需要确认权限口径')
+  assert.equal(api.cardSnippet({
+    status: 'open',
+    result: { summary: '## Finished the work\nmore', rejectionReason: 'Please add **tests**' },
+  }, tEn), 'Rejected: Please add tests')
+  assert.equal(api.cardSnippet({
+    status: 'open',
+    result: { summary: '已替换提示', rejectionReason: '提示仍缺少下一步操作' },
+  }, tZh), '驳回：提示仍缺少下一步操作')
   assert.equal(api.cardSnippet({
     status: 'review',
     result: { summary: '## 完成情况\n\n已实现渲染' },
-  }), '完成情况')
+  }, tZh), '完成情况')
   assert.equal(api.cardSnippet({ status: 'open', description: 'full description should stay off the card' }), '')
   assert.equal(api.firstContentLine('```js\ncode\n```\nVisible line'), 'Visible line')
   assert.equal(api.isLongSection(Array.from({ length: 13 }, (_, i) => 'line ' + (i + 1)).join('\n')), true)

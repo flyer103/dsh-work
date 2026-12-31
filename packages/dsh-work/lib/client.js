@@ -111,6 +111,8 @@ window.__ModuleLoader__.load({
         selected: 'Selected',
         accessible: '{title}. {status}. Priority: {priority}',
         attemptN: 'Attempt {n}',
+        snippetQuestion: 'Question: ',
+        snippetRejected: 'Rejected: ',
       },
       assignee: {
         unassigned: 'Unassigned',
@@ -184,6 +186,7 @@ window.__ModuleLoader__.load({
         eventsMore: 'Showing the latest {shown} of {total} events.',
         activity: 'Activity',
         activitySummary: 'Activity, {count} events',
+        context: 'Task description and run info',
         noActions: 'No actions are available in this state.',
         showMore: 'Show more',
         showLess: 'Show less',
@@ -374,12 +377,13 @@ window.__ModuleLoader__.load({
         assignedHumanNote: 'Assigned to a human. Reassign or choose Unassigned to run it in a session.',
         needsHumanDecision: 'Needs human decision. Automatic rework stopped after 3 attempts. Retry, reassign, or cancel.',
         accept: 'Accept',
-        rejectOpen: 'Reject…',
-        reject: 'Reject',
-        rejectTask: 'Reject task',
+        rejectOpen: 'Reject & rework…',
+        reject: 'Reject & rework',
+        rejectTask: 'Reject & rework',
         rejectReasonLabel: 'Rejection reason (optional)',
         rejectReasonPlaceholder: 'What needs to change?',
         unblock: 'Unblock',
+        unblockWithoutAnswer: 'Unblock without answering',
         answerResume: 'Answer and resume',
         questionTitle: 'Worker question',
         questionRecommended: 'Recommended',
@@ -421,7 +425,7 @@ window.__ModuleLoader__.load({
       dismiss: '关闭',
       filter: {
         label: '任务筛选',
-        active: '进行中',
+        active: '未结束',
         completed: '已完成',
         all: '全部',
         accessible: '{label}，{count} 个任务',
@@ -472,6 +476,8 @@ window.__ModuleLoader__.load({
         selected: '已选中',
         accessible: '{title}。{status}。优先级：{priority}',
         attemptN: '第 {n} 次尝试',
+        snippetQuestion: '提问：',
+        snippetRejected: '驳回：',
       },
       assignee: {
         unassigned: '未分配',
@@ -545,6 +551,7 @@ window.__ModuleLoader__.load({
         eventsMore: '仅显示最近 {shown} / {total} 条事件。',
         activity: '活动记录',
         activitySummary: '活动记录，{count} 条事件',
+        context: '任务描述与运行信息',
         noActions: '当前状态没有可执行的操作。',
         showMore: '展开',
         showLess: '收起',
@@ -735,12 +742,13 @@ window.__ModuleLoader__.load({
         assignedHumanNote: '已分配给人工。请重新分配或选择“未分配”，才能在会话中运行。',
         needsHumanDecision: '需要人工决定。自动返工已在 3 次尝试后停止。请重试、重新分配或取消。',
         accept: '验收通过',
-        rejectOpen: '驳回…',
-        reject: '驳回',
-        rejectTask: '驳回任务',
+        rejectOpen: '驳回并返工…',
+        reject: '驳回并返工',
+        rejectTask: '驳回并返工',
         rejectReasonLabel: '驳回原因（可选）',
         rejectReasonPlaceholder: '需要修改什么？',
         unblock: '解除阻塞',
+        unblockWithoutAnswer: '不回答，直接解除阻塞',
         answerResume: '回答并继续',
         questionTitle: '执行者提问',
         questionRecommended: '建议选项',
@@ -952,6 +960,10 @@ window.__ModuleLoader__.load({
       .dw-activity-summary:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary, #4b63d8); outline-offset: 2px; border-radius: .25rem; }
       .dw-activity-count { padding: .0625rem .375rem; border-radius: 999px; background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.12)); color: var(--dsw-alias-label-secondary, #68707c); font-size: .6875rem; letter-spacing: 0; font-variant-numeric: tabular-nums; }
       .dw-activity-body { padding-top: .375rem; }
+      .dw-question-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+      .dw-context .dw-section-title { margin-top: .75rem; }
+      .dw-context .dw-activity-body > .dw-section-title:first-child { margin-top: 0; }
+      .dw-detail-scroll > .dw-activity:first-child, .dw-detail-scroll > .dw-context:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
       .dw-review-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .5rem; }
       .dw-review-list { display: flex; flex-direction: column; gap: .5rem; margin: 0; padding: 0; list-style: none; }
       .dw-review { display: flex; flex-direction: column; gap: .25rem; padding: .625rem .75rem; border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.16)); border-radius: .625rem; background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.06)); }
@@ -1566,7 +1578,7 @@ window.__ModuleLoader__.load({
       return { local: local, remote: remote, environmentScans: orderedScans }
     }
 
-    function primaryActionForStatus(status, assignee) {
+    function primaryActionForStatus(status, assignee, options) {
       const kind = normalizeAssigneeKind(assignee)
       if (status === 'open') {
         if (kind === 'agent' || kind === 'session') return 'run-assigned'
@@ -1574,7 +1586,7 @@ window.__ModuleLoader__.load({
         return 'run-new'
       }
       if (status === 'review') return 'accept'
-      if (status === 'blocked') return 'unblock'
+      if (status === 'blocked') return options && options.hasQuestion ? 'answer' : 'unblock'
       return null
     }
 
@@ -1582,7 +1594,7 @@ window.__ModuleLoader__.load({
       const status = task && typeof task.status === 'string' ? task.status : ''
       const assignee = task && task.assignee
       const kind = normalizeAssigneeKind(assignee)
-      const primaryAction = primaryActionForStatus(status, assignee)
+      const primaryAction = primaryActionForStatus(status, assignee, options)
       const primary = primaryAction ? [primaryAction] : []
       let secondary = []
       let overflow = []
@@ -1592,8 +1604,10 @@ window.__ModuleLoader__.load({
       } else if (status === 'review') {
         secondary = ['reject']
         overflow = ['edit']
-      } else if (status === 'in_progress' || status === 'blocked') {
+      } else if (status === 'in_progress') {
         overflow = ['edit', 'cancel']
+      } else if (status === 'blocked') {
+        overflow = options && options.hasQuestion ? ['unblock', 'edit', 'cancel'] : ['edit', 'cancel']
       }
       return { primary: primary, secondary: secondary, overflow: overflow }
     }
@@ -1929,14 +1943,35 @@ window.__ModuleLoader__.load({
       return ''
     }
 
-    function cardSnippet(task) {
+    function cardSnippet(task, t) {
       if (!task || typeof task !== 'object') return ''
-      if (task.status === 'blocked' && typeof task.lastError === 'string' && task.lastError) return firstContentLine(task.lastError)
+      const translate = typeof t === 'function' ? t : defaultT
+      if (task.status === 'blocked' && typeof task.lastError === 'string' && task.lastError) {
+        return (typeof t === 'function' ? translate('card.snippetQuestion') : '') + firstContentLine(task.lastError)
+      }
       const result = task.result && typeof task.result === 'object' ? task.result : null
-      if (result && typeof result.rejectionReason === 'string' && result.rejectionReason) return firstContentLine(result.rejectionReason)
+      if (result && typeof result.rejectionReason === 'string' && result.rejectionReason) {
+        return (typeof t === 'function' ? translate('card.snippetRejected') : '') + firstContentLine(result.rejectionReason)
+      }
       if (result && typeof result.summary === 'string' && result.summary) return firstContentLine(result.summary)
       if (typeof task.lastError === 'string' && task.lastError) return firstContentLine(task.lastError)
       return ''
+    }
+
+    function detailSectionOrder(status) {
+      if (status === 'open' || status === 'in_progress') {
+        return ['description', 'result', 'reviews', 'executions', 'context', 'activity']
+      }
+      return ['result', 'reviews', 'executions', 'context', 'activity']
+    }
+
+    function taskHasBlockQuestion(runs) {
+      const question = latestBlockQuestion(runs)
+      if (!question || typeof question !== 'object') return false
+      if (typeof question.text === 'string' && question.text.trim()) return true
+      return Array.isArray(question.options) && question.options.some(function (entry) {
+        return entry && typeof entry.label === 'string' && entry.label
+      })
     }
 
     function isLongSection(source, limit) {
@@ -2802,7 +2837,7 @@ window.__ModuleLoader__.load({
       const hasAssignee = kind !== 'unassigned' && !!task.assignee
       const assigneeText = hasAssignee ? formatAssignee(task.assignee, t) : ''
       const attempts = typeof task.attempts === 'number' && task.attempts > 1 ? task.attempts : 0
-      const snippet = cardSnippet(task)
+      const snippet = cardSnippet(task, t)
       const ariaLabel = t('card.accessible')
         .replace('{title}', title)
         .replace('{status}', statusLabel)
@@ -2989,7 +3024,8 @@ window.__ModuleLoader__.load({
         )
       }
 
-      const groups = actionGroupsForTask(task, { hasAgents: eligibleAgents.length > 0 })
+      const hasQuestion = task.status === 'blocked' && taskHasBlockQuestion(runs)
+      const groups = actionGroupsForTask(task, { hasAgents: eligibleAgents.length > 0, hasQuestion: hasQuestion })
       const hasOverflow = groups.overflow.length > 0
       const hasActions = groups.primary.length > 0 || groups.secondary.length > 0 || hasOverflow
 
@@ -3143,14 +3179,49 @@ window.__ModuleLoader__.load({
         ))
       }
 
-      if (!hasActions) {
-        actionChildren.push(h('p', { className: 'dw-muted' }, t('detail.noActions')))
-      } else {
+      if (hasQuestion) {
+        const question = latestBlockQuestion(runs)
+        const optionNodes = []
+        if (question && Array.isArray(question.options)) {
+          question.options.forEach(function (entry, index) {
+            if (!entry || typeof entry.label !== 'string') return
+            const label = String(entry.label)
+            optionNodes.push(h('label', { key: label || ('opt-' + index), className: 'dw-choice' },
+              h('input', {
+                type: 'radio',
+                name: 'dsh-work-block-option',
+                value: label,
+                checked: answerOption === label,
+                disabled: busyAny,
+                onChange: function () { setAnswerOption(label) },
+              }),
+              h('span', { className: 'dw-choice-label' }, label),
+              entry.tradeoff ? h('span', { className: 'dw-choice-tradeoff' }, String(entry.tradeoff)) : null,
+              question.recommended === label ? h('span', { className: 'dw-choice-rec' }, t('action.questionRecommended')) : null
+            ))
+          })
+        }
+        actionChildren.push(h('div', { id: 'dsh-work-answer-block', className: 'dw-action-panel' },
+          h('div', { className: 'dw-question-head' },
+            h('h3', { className: 'dw-detail-minilabel' }, t('action.questionTitle')),
+            h('button', { type: 'button', className: 'dw-button dw-button--primary', disabled: busyAny, 'aria-busy': busy === 'answer' ? 'true' : undefined, onClick: function () { runAnswer() } }, busy === 'answer' ? t('action.working') : t('action.answerResume'))
+          ),
+          question && question.text ? h(MarkdownSection, { t: t, source: question.text, className: 'dw-description' }) : (task.lastError ? h('p', { className: 'dw-error-note' }, String(task.lastError)) : null),
+          optionNodes.length ? h('div', { className: 'dw-choice-list', role: 'radiogroup', 'aria-label': t('action.questionTitle') }, ...optionNodes) : null,
+          h('div', { className: 'dw-field' },
+            h('label', { className: 'dw-label', htmlFor: 'dsh-work-block-answer' }, t('action.answerLabel')),
+            h('textarea', { id: 'dsh-work-block-answer', className: 'dw-textarea', rows: 2, value: answerText, placeholder: t('action.answerPlaceholder'), disabled: busyAny, onChange: function (event) { setAnswerText(event.target.value) } })
+          )
+        ))
+      }
+
+      if (hasActions) {
         const row = []
         const primary = groups.primary.length ? groups.primary[0] : null
         if (primary === 'run-new') row.push(actionButton('run-new', t('action.newSession'), runNew, 'dw-button--primary'))
         else if (primary === 'run-assigned') row.push(actionButton('run-assigned', t('action.assignedSession'), runAssigned, 'dw-button--primary'))
         else if (primary === 'accept') row.push(actionButton('accept', t('action.accept'), runAccept, 'dw-button--primary'))
+        else if (primary === 'answer' && !hasQuestion) row.push(actionButton('answer', t('action.answerResume'), function () { runAnswer() }, 'dw-button--primary'))
         else if (primary === 'unblock') row.push(actionButton('unblock', t('action.unblock'), runUnblock, 'dw-button--primary'))
         if (groups.secondary.indexOf('run-session') !== -1) row.push(toggleAction('run-session', t('action.runExistingOpen'), 'dsh-work-run-session'))
         if (groups.secondary.indexOf('run-agent') !== -1) row.push(toggleAction('run-agent', t('action.runAgentOpen'), 'dsh-work-run-agent'))
@@ -3202,6 +3273,16 @@ window.__ModuleLoader__.load({
                 'aria-controls': 'dsh-work-cancel',
                 onClick: function () { setMoreOpen(false); setOpenAction(openAction === 'cancel' ? '' : 'cancel') },
               }, t('action.cancelOpen'))
+            }
+            if (action === 'unblock') {
+              return h('button', {
+                key: 'unblock',
+                type: 'button',
+                className: 'dw-button dw-button--quiet',
+                disabled: busyAny,
+                'aria-busy': busy === 'unblock' ? 'true' : undefined,
+                onClick: function () { setMoreOpen(false); runUnblock() },
+              }, busy === 'unblock' ? t('action.working') : t(hasQuestion ? 'action.unblockWithoutAnswer' : 'action.unblock'))
             }
             return null
           }).filter(Boolean)
@@ -3318,7 +3399,7 @@ window.__ModuleLoader__.load({
         ))
       }
 
-      if (task.status === 'blocked') {
+      if (task.status === 'blocked' && !hasQuestion) {
         const question = latestBlockQuestion(runs)
         const optionNodes = []
         if (question && Array.isArray(question.options)) {
@@ -3377,10 +3458,10 @@ window.__ModuleLoader__.load({
         ))
       }
 
-      const actionsNode = h('section', { className: 'dw-detail-actions', 'aria-label': t('actions.heading') },
+      const actionsNode = actionChildren.length ? h('section', { className: 'dw-detail-actions', 'aria-label': t('actions.heading') },
         h('h3', { className: 'dw-sr-only' }, t('actions.heading')),
         ...actionChildren
-      )
+      ) : null
 
       const bodyChildren = []
       if (props.error) {
@@ -3391,19 +3472,22 @@ window.__ModuleLoader__.load({
       }
       if (props.loading && !view) bodyChildren.push(h('p', { className: 'dw-muted' }, t('detail.loading')))
 
+      const keepDescriptionVisible = task.status === 'open' || task.status === 'in_progress'
+      const descriptionBody = task.description ? h(MarkdownSection, { t: t, source: task.description, className: 'dw-description' }) : h('p', { className: 'dw-muted' }, t('detail.noDescription'))
+      const descriptionSection = h('section', { className: 'dw-section' },
+        h('h3', { className: 'dw-section-title' }, t('detail.description')),
+        descriptionBody
+      )
       const metaFacts = [
+        renderFact(t('detail.id'), h('span', { className: 'dw-mono' }, String(task.id))),
+        renderFact(t('detail.revision'), String(typeof task.revision === 'number' ? task.revision : '')),
         renderFact(t('detail.workspace'), formatWorkspace(task.workspace, t)),
         renderFact(t('detail.created'), formatTimestamp(task.createdAt) || t('detail.none')),
         renderFact(t('detail.updated'), formatTimestamp(task.updatedAt) || t('detail.none')),
       ].filter(Boolean)
-      bodyChildren.push(h('section', { className: 'dw-section' },
-        h('h3', { className: 'dw-section-title' }, t('detail.description')),
-        task.description ? h(MarkdownSection, { t: t, source: task.description, className: 'dw-description' }) : h('p', { className: 'dw-muted' }, t('detail.noDescription')),
-        renderFacts(metaFacts)
-      ))
 
+      const runChildren = []
       if (focusRun || task.lastError) {
-        const runChildren = []
         if (focusRun) {
           const runStatus = focusRun.status
           runChildren.push(h('div', { className: 'dw-detail-badges' },
@@ -3422,21 +3506,25 @@ window.__ModuleLoader__.load({
           }
           const runFacts = [
             renderFact(t('detail.attempts'), String(typeof task.attempts === 'number' ? task.attempts : 0)),
-            renderFact(t('detail.runId'), h('span', { className: 'dw-mono' }, String(focusRun.id || ''))),
             renderFact(t('detail.runActor'), formatActor(focusRun.actor, t)),
             renderFact(t('detail.started'), formatTimestamp(focusRun.startedAt)),
-            renderFact(t('detail.leaseExpires'), focusRun.leaseExpiresAt ? formatTimestamp(focusRun.leaseExpiresAt) : ''),
             renderFact(t('detail.ended'), focusRun.endedAt ? formatTimestamp(focusRun.endedAt) : ''),
           ].filter(Boolean)
           if (runFacts.length) runChildren.push(h('div', { className: 'dw-facts' }, ...runFacts))
           if (focusRun.error) runChildren.push(h('p', { className: 'dw-error-note' }, String(focusRun.error)))
-          if (focusRun.reason) runChildren.push(h('p', { className: 'dw-error-note' }, String(focusRun.reason)))
-          if (focusRun.question && focusRun.question.text) runChildren.push(h(MarkdownSection, { t: t, source: focusRun.question.text, className: 'dw-result-summary' }))
-          if (focusRun.summary) runChildren.push(h(MarkdownSection, { t: t, source: focusRun.summary, className: 'dw-result-summary' }))
+          if (focusRun.reason && !(task.status === 'blocked' && hasQuestion)) runChildren.push(h('p', { className: 'dw-error-note' }, String(focusRun.reason)))
+          if (focusRun.question && focusRun.question.text && !(task.status === 'blocked' && hasQuestion)) {
+            runChildren.push(h(MarkdownSection, { t: t, source: focusRun.question.text, className: 'dw-result-summary' }))
+          }
+          const resultSummary = isObject(task.result) && typeof task.result.summary === 'string' ? String(task.result.summary).trim() : ''
+          const runSummary = typeof focusRun.summary === 'string' ? String(focusRun.summary).trim() : ''
+          if (runSummary && runSummary !== resultSummary) runChildren.push(h(MarkdownSection, { t: t, source: focusRun.summary, className: 'dw-result-summary' }))
+          metaFacts.push(renderFact(t('detail.runId'), h('span', { className: 'dw-mono' }, String(focusRun.id || ''))))
+          if (focusRun.leaseExpiresAt) metaFacts.push(renderFact(t('detail.leaseExpires'), formatTimestamp(focusRun.leaseExpiresAt)))
         } else {
           runChildren.push(h('p', { className: 'dw-muted' }, t('detail.noRun')))
         }
-        if (task.lastError && (!focusRun || (task.lastError !== focusRun.error && task.lastError !== focusRun.reason))) {
+        if (task.lastError && !(task.status === 'blocked' && hasQuestion) && (!focusRun || (task.lastError !== focusRun.error && task.lastError !== focusRun.reason))) {
           runChildren.push(h('p', { className: 'dw-error-note' }, String(task.lastError)))
         }
         if (runs.length > 1) {
@@ -3463,10 +3551,12 @@ window.__ModuleLoader__.load({
             }))
           ))
         }
-        bodyChildren.push(h('section', { className: 'dw-section' },
+        var runSection = h('section', { className: 'dw-section' },
           h('h3', { className: 'dw-section-title' }, t('detail.run')),
           ...runChildren
-        ))
+        )
+      } else {
+        var runSection = null
       }
 
       const result = isObject(task.result) ? task.result : null
@@ -3494,10 +3584,12 @@ window.__ModuleLoader__.load({
             ? h('ul', { className: 'dw-list' }, result.artifacts.map(function (artifact, index) { return h('li', { key: 'artifact-' + index, className: 'dw-result-item dw-mono' }, formatArtifact(artifact)) }))
             : h('p', { className: 'dw-muted' }, t('detail.noArtifacts'))
         ))
-        bodyChildren.push(h('section', { className: 'dw-section' },
+        var resultSection = h('section', { className: 'dw-section' },
           h('h3', { className: 'dw-section-title' }, t('detail.result')),
           ...resultChildren
-        ))
+        )
+      } else {
+        var resultSection = null
       }
 
       const reviews = Array.isArray(props.reviews) ? props.reviews : []
@@ -3577,15 +3669,17 @@ window.__ModuleLoader__.load({
             )
           })))
         }
-        bodyChildren.push(h('section', { className: 'dw-section' },
+        var reviewsSection = h('section', { className: 'dw-section' },
           h('h3', { className: 'dw-section-title' }, t('review.title')),
           ...reviewChildren
-        ))
+        )
+      } else {
+        var reviewsSection = null
       }
 
       if (executions.length > 0) {
         const ordered = executions.slice().sort(function (a, b) { return (b && b.startedAt ? b.startedAt : 0) - (a && a.startedAt ? a.startedAt : 0) })
-        bodyChildren.push(h('section', { className: 'dw-section' },
+        var executionsSection = h('section', { className: 'dw-section' },
           h('h3', { className: 'dw-section-title' }, t('execution.title')),
           h('ul', { className: 'dw-review-list' }, ordered.map(function (execution, index) {
             const status = execution && typeof execution.status === 'string' ? execution.status : 'failed'
@@ -3614,7 +3708,9 @@ window.__ModuleLoader__.load({
               ) : null
             )
           }))
-        ))
+        )
+      } else {
+        var executionsSection = null
       }
 
       const activityChildren = []
@@ -3643,13 +3739,41 @@ window.__ModuleLoader__.load({
           )
         })))
       }
-      bodyChildren.push(h('details', { className: 'dw-section dw-activity' },
+      const activitySection = h('details', { className: 'dw-section dw-activity' },
         h('summary', { className: 'dw-activity-summary', 'aria-label': t('detail.activitySummary').replace('{count}', String(events.length)) },
           h('span', { className: 'dw-activity-title' }, t('detail.activity')),
           h('span', { className: 'dw-activity-count' }, String(events.length))
         ),
         h('div', { className: 'dw-activity-body' }, ...activityChildren)
-      ))
+      )
+
+      const contextChildren = []
+      if (!keepDescriptionVisible) {
+        contextChildren.push(h('h3', { className: 'dw-section-title' }, t('detail.description')))
+        contextChildren.push(descriptionBody)
+      }
+      if (runChildren.length) {
+        contextChildren.push(h('h3', { className: 'dw-section-title dw-context-run-title' }, t('detail.run')))
+        runChildren.forEach(function (child) { contextChildren.push(child) })
+      }
+      const visibleMeta = metaFacts.filter(Boolean)
+      if (visibleMeta.length) contextChildren.push(renderFacts(visibleMeta))
+      const contextSection = h('details', { className: 'dw-section dw-activity dw-context' },
+        h('summary', { className: 'dw-activity-summary' }, t('detail.context')),
+        h('div', { className: 'dw-activity-body' }, ...contextChildren)
+      )
+
+      const sections = {
+        description: keepDescriptionVisible ? descriptionSection : null,
+        result: resultSection,
+        reviews: reviewsSection,
+        executions: executionsSection,
+        context: contextSection,
+        activity: activitySection,
+      }
+      detailSectionOrder(task.status).forEach(function (key) {
+        if (sections[key]) bodyChildren.push(sections[key])
+      })
 
       return h('aside', { className: 'dw-detail', 'aria-label': t('detail.title') },
         header,
@@ -4135,6 +4259,8 @@ window.__ModuleLoader__.load({
       renderMarkdown: renderMarkdown,
       firstContentLine: firstContentLine,
       cardSnippet: cardSnippet,
+      detailSectionOrder: detailSectionOrder,
+      taskHasBlockQuestion: taskHasBlockQuestion,
       isLongSection: isLongSection,
       MarkdownView: MarkdownView,
       CollapsibleBlock: CollapsibleBlock,

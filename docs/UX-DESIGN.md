@@ -56,7 +56,7 @@ The user can always see where they are: the page title and filter describe the b
 
 ### 3.2 Filters and lanes
 
-Default filter is **Active**: `open`, `in_progress`, `review`, `blocked` — the work the user may need to act on. **Completed** contains `done`, `cancelled`. **All** shows all six lanes. The filter is a segmented control with live counts (computed from the state). Defaulting to Active is the main progressive-disclosure win: four lanes fit beside the inspector on a desktop window; Completed is still one click away.
+Default filter is **Active** (zh: **未结束**): `open`, `in_progress`, `review`, `blocked` — the work the user may need to act on. **Completed** contains `done`, `cancelled`. **All** shows all six lanes. The filter is a segmented control with live counts (computed from the state). Defaulting to Active is the main progressive-disclosure win: four lanes fit beside the inspector on a desktop window; Completed is still one click away.
 
 Lanes never wrap into a second row. They use a horizontally scrollable grid with a ~248px minimum lane width. With no inspector, Active fills the width; with the inspector, the board remains stable and scrolls if needed. On compact layouts the lanes stack vertically (each lane full width), so scanning is vertical like a list.
 
@@ -94,8 +94,9 @@ Every status exposes at most **one primary action**. Secondary actions are text 
 | `open`, assigned to agent/session | **Run in assigned session** (uses the assignee id) | Run with agent… (only for the eligible agent), Run in existing session… | Assign…, Cancel task… |
 | `open`, assigned to human | — (show assigned-to-human note) | — | Edit task…, Assign…, Cancel task… |
 | `in_progress` | — (show the active run + Copy session id) | — | Edit task…, Cancel task… |
-| `review` | **Accept** | Reject… (reveals reason field + Reject task) | Edit task… |
-| `blocked` | **Unblock** | — | Edit task…, Cancel task… |
+| `review` | **Accept** | Reject & rework… (reveals reason field + Reject & rework; the task returns to its session) | Edit task… |
+| `blocked` with a structured question | **Answer and resume** (next to the question) | — | Unblock without answering, Edit task…, Cancel task… |
+| `blocked` without a question | **Unblock** | — | Edit task…, Cancel task… |
 | `done` / `cancelled` | — | — | — |
 
 `Run in new session` and `Run in assigned session` use the existing `start-task` payloads. `Edit task…` reveals an inline form for title, description, priority, workspace, and comma-separated `blockedBy` ids and submits `update-task`. `Assign…` keeps the existing `assign-task` payload and includes the **Unassigned** option; the UI must never dead-end an assigned task that the user wants to run in a new session. `Cancel task…` opens an inline confirmation (`Keep task` / `Cancel task`); confirm is a destructive action. The existing `actionsForStatus`/`capabilities` helper contract remains available for tests and maps to the full set of allowed actions, even when the UI progressively reveals them.
@@ -112,9 +113,9 @@ After a successful action the state and the open inspector refresh:
 
 1. **Header** — status badge, priority, title, task id/revision, close. Sticky at the top of the inspector.
 2. **Actions** — primary/secondary/overflow as above; inline reveal forms directly below the action row; current error banner above actions.
-3. **Description** — grouped block; empty descriptions show a quiet placeholder.
-4. **Run** — only when a run exists: active/last run status, session id + Copy, attempts, lease expiry (human-readable), error/block reason. Multiple runs are shown compactly, newest first, with a small history list.
-5. **Result** — when present: summary, evidence list, artifacts list with paths. This is the main reading surface after a worker finishes.
+3. **Result / reviews** — for `review`, `done`, `blocked`, and `cancelled`, Result (summary, evidence, artifacts) and agent review verdicts come first. This is the main reading surface after a worker finishes.
+4. **Description** — visible for `open` and `in_progress`; empty descriptions show a quiet placeholder. Other statuses keep description, run info, and metadata in a collapsed **Task description and run info** section.
+5. **Run** — inside that collapsed section when a run exists: active/last run status, session id + Copy, attempts, error/block reason. Run id, lease expiry, and revision stay in the collapsed metadata. Run summary is shown only when it differs from the result summary. Multiple runs are shown compactly, newest first.
 6. **Activity** — a native `<details>` disclosure, collapsed by default, labelled with event count; event rows use the same human labels and concise summaries as today but are not in the way.
 
 The inspector body scrolls independently of the board. Opening or closing it does not change the order of lanes or cards. On widths below 1280px it overlays from the trailing edge (max 420px / 92vw) above a quiet scrim, with the same close/Escape behavior; it never squeezes the board into unreadable columns.

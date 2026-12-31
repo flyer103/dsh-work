@@ -140,7 +140,7 @@ test('locale dictionaries are complete and cover every referenced UI key', () =>
     assert.ok(enKeys.includes(key), 'missing ' + key)
     assert.notEqual(api.EN[key], api.ZH[key])
   }
-  for (const key of ['filter.label', 'filter.active', 'filter.completed', 'filter.all', 'filter.accessible', 'empty.cta', 'card.selected', 'card.accessible', 'card.attemptN', 'form.cancel', 'detail.copySession', 'detail.copiedLabel', 'detail.attempts', 'detail.activity', 'detail.activitySummary', 'detail.showMore', 'detail.showLess', 'actions.more', 'action.assignedSession', 'action.runExistingOpen', 'action.sessionHint', 'action.assignOpen', 'action.assignHint', 'action.assigneeIdHint', 'action.assignedHumanNote', 'action.needsHumanDecision', 'action.rejectOpen', 'action.rejectTask', 'action.cancelOpen', 'action.cancelConfirmTitle', 'action.cancelConfirmBody', 'action.cancelKeep', 'action.editOpen', 'action.editHeading', 'action.blockedByLabel', 'action.blockedByPlaceholder', 'action.blockedByHint', 'action.save', 'action.saving', 'action.updated']) {
+  for (const key of ['filter.label', 'filter.active', 'filter.completed', 'filter.all', 'filter.accessible', 'empty.cta', 'card.selected', 'card.accessible', 'card.attemptN', 'card.snippetQuestion', 'card.snippetRejected', 'form.cancel', 'detail.copySession', 'detail.copiedLabel', 'detail.attempts', 'detail.activity', 'detail.activitySummary', 'detail.context', 'detail.showMore', 'detail.showLess', 'actions.more', 'action.assignedSession', 'action.runExistingOpen', 'action.sessionHint', 'action.assignOpen', 'action.assignHint', 'action.assigneeIdHint', 'action.assignedHumanNote', 'action.needsHumanDecision', 'action.rejectOpen', 'action.rejectTask', 'action.unblockWithoutAnswer', 'action.cancelOpen', 'action.cancelConfirmTitle', 'action.cancelConfirmBody', 'action.cancelKeep', 'action.editOpen', 'action.editHeading', 'action.blockedByLabel', 'action.blockedByPlaceholder', 'action.blockedByHint', 'action.save', 'action.saving', 'action.updated']) {
     assert.ok(enKeys.includes(key), 'missing ' + key)
     assert.notEqual(api.EN[key], api.ZH[key], key + ' should be localized')
   }
@@ -373,6 +373,21 @@ test('primary actions and progressive disclosure follow the status matrix', () =
   }
   assert.equal(api.primaryActionForStatus('unknown', { kind: 'unassigned' }), null)
   assert.equal(api.primaryActionForStatus('open', null), 'run-new')
+  assert.equal(api.primaryActionForStatus('blocked', { kind: 'unassigned' }, { hasQuestion: true }), 'answer')
+  assert.deepEqual(api.actionGroupsForTask({ status: 'blocked', assignee: { kind: 'unassigned' } }, { hasQuestion: true }), {
+    primary: ['answer'],
+    secondary: [],
+    overflow: ['unblock', 'edit', 'cancel'],
+  })
+  assert.equal(api.taskHasBlockQuestion([{ status: 'blocked', question: { text: 'Which path should the note take?' } }]), true)
+  assert.equal(api.taskHasBlockQuestion([{ status: 'blocked', question: { options: [{ label: 'Keep the documented scope' }] } }]), true)
+  assert.equal(api.taskHasBlockQuestion([{ status: 'blocked', reason: 'waiting on a decision' }]), false)
+  assert.deepEqual(api.detailSectionOrder('open'), ['description', 'result', 'reviews', 'executions', 'context', 'activity'])
+  assert.deepEqual(api.detailSectionOrder('in_progress'), ['description', 'result', 'reviews', 'executions', 'context', 'activity'])
+  assert.deepEqual(api.detailSectionOrder('review'), ['result', 'reviews', 'executions', 'context', 'activity'])
+  assert.deepEqual(api.detailSectionOrder('done'), ['result', 'reviews', 'executions', 'context', 'activity'])
+  assert.deepEqual(api.detailSectionOrder('blocked'), ['result', 'reviews', 'executions', 'context', 'activity'])
+  assert.deepEqual(api.detailSectionOrder('cancelled'), ['result', 'reviews', 'executions', 'context', 'activity'])
   assert.equal(api.normalizeAssigneeKind(null), 'unassigned')
   assert.equal(api.normalizeAssigneeKind({ kind: '' }), 'unassigned')
   assert.equal(api.normalizeAssigneeKind({ kind: 'human' }), 'human')
@@ -410,7 +425,7 @@ test('escape, focus, and modal disclosure helpers are pure and tolerant', () => 
 test('client source and CSS encode the HIG interaction contract', () => {
   const { mod } = loadClient()
   const api = mod.__internals
-  const names = ['API_STATE', 'API_TASK', 'API_ACTION', 'GUARD_HEADERS', 'POLL_MS', 'STATUSES', 'PRIORITIES', 'RUN_STATUSES', 'ACTIONS_BY_STATUS', 'EN', 'ZH', 'CSS', 'readJsonResponse', 'requestJson', 'loadState', 'loadTask', 'buildCreateTaskPayload', 'createTask', 'buildAssignPayload', 'assignTask', 'buildUpdatePayload', 'updateTask', 'buildStartPayload', 'startTask', 'buildRunAgentPayload', 'runAgent', 'buildSetTaskAgentsPayload', 'setTaskAgents', 'buildRejectPayload', 'rejectTask', 'acceptTask', 'unblockTask', 'cancelTask', 'actionsForStatus', 'capabilities', 'computeStats', 'formatActor', 'formatAssignee', 'formatWorkspace', 'formatArtifact', 'summarizeEventData', 'isSafeHttpUrl', 'renderMarkdown', 'firstContentLine', 'cardSnippet', 'isLongSection', 'MarkdownView', 'CollapsibleBlock', 'MarkdownSection', 'workspaceOptionValue', 'toTaskWorkspace', 'compareTasks', 'copyText', 'WorkBoardPage', 'TaskDetail', 'TaskBoard', 'TaskCard', 'CreateTaskForm', 'WorkBoardIcon', 'FILTERS', 'FILTER_STATUSES', 'statusesForFilter', 'statusInFilter', 'tasksForFilter', 'filterCounts', 'filterAfterAction', 'normalizeAssigneeKind', 'assignedSessionId', 'discoverAgents', 'saveEnvironment', 'deleteEnvironment', 'environmentList', 'environmentById', 'environmentSummary', 'agentEnvironmentId', 'agentEnvironment', 'agentEnvironmentName', 'agentSelectionLabel', 'buildEnvironmentDiscovery', 'executionActorForAgent', 'agentCanClaimTask', 'eligibleAgentsForTask', 'taskAgentSelection', 'selectedReviewAgentIds', 'defaultExecutionAgentId', 'reviewSelectionPatch', 'reviewAgentIdsForRun', 'agentInvocationForPreset', 'agentPresetFor', 'agentSummary', 'primaryActionForStatus', 'actionGroupsForTask', 'escapeAction', 'focusElement', 'restoreFocus', 'NewTaskSheet', 'AgentsSettingsPage']
+  const names = ['API_STATE', 'API_TASK', 'API_ACTION', 'GUARD_HEADERS', 'POLL_MS', 'STATUSES', 'PRIORITIES', 'RUN_STATUSES', 'ACTIONS_BY_STATUS', 'EN', 'ZH', 'CSS', 'readJsonResponse', 'requestJson', 'loadState', 'loadTask', 'buildCreateTaskPayload', 'createTask', 'buildAssignPayload', 'assignTask', 'buildUpdatePayload', 'updateTask', 'buildStartPayload', 'startTask', 'buildRunAgentPayload', 'runAgent', 'buildSetTaskAgentsPayload', 'setTaskAgents', 'buildRejectPayload', 'rejectTask', 'acceptTask', 'unblockTask', 'cancelTask', 'actionsForStatus', 'capabilities', 'computeStats', 'formatActor', 'formatAssignee', 'formatWorkspace', 'formatArtifact', 'summarizeEventData', 'isSafeHttpUrl', 'renderMarkdown', 'firstContentLine', 'cardSnippet', 'detailSectionOrder', 'taskHasBlockQuestion', 'isLongSection', 'MarkdownView', 'CollapsibleBlock', 'MarkdownSection', 'workspaceOptionValue', 'toTaskWorkspace', 'compareTasks', 'copyText', 'WorkBoardPage', 'TaskDetail', 'TaskBoard', 'TaskCard', 'CreateTaskForm', 'WorkBoardIcon', 'FILTERS', 'FILTER_STATUSES', 'statusesForFilter', 'statusInFilter', 'tasksForFilter', 'filterCounts', 'filterAfterAction', 'normalizeAssigneeKind', 'assignedSessionId', 'discoverAgents', 'saveEnvironment', 'deleteEnvironment', 'environmentList', 'environmentById', 'environmentSummary', 'agentEnvironmentId', 'agentEnvironment', 'agentEnvironmentName', 'agentSelectionLabel', 'buildEnvironmentDiscovery', 'executionActorForAgent', 'agentCanClaimTask', 'eligibleAgentsForTask', 'taskAgentSelection', 'selectedReviewAgentIds', 'defaultExecutionAgentId', 'reviewSelectionPatch', 'reviewAgentIdsForRun', 'agentInvocationForPreset', 'agentPresetFor', 'agentSummary', 'primaryActionForStatus', 'actionGroupsForTask', 'escapeAction', 'focusElement', 'restoreFocus', 'NewTaskSheet', 'AgentsSettingsPage']
   for (const name of names) {
     assert.ok(Object.prototype.hasOwnProperty.call(api, name), 'missing export ' + name)
   }
@@ -768,4 +783,182 @@ test('runAgent and setTaskAgents post to the action route', async () => {
     if (previousFetch === undefined) delete globalThis.fetch
     else globalThis.fetch = previousFetch
   }
+})
+
+function expandTree(node) {
+  if (node == null || node === false) return node
+  if (Array.isArray(node)) return node.map(expandTree)
+  if (typeof node !== 'object') return node
+  if (typeof node.type === 'function') {
+    const props = Object.assign({}, node.props || {}, { children: node.children })
+    return expandTree(node.type(props))
+  }
+  return {
+    type: node.type,
+    props: node.props,
+    children: expandTree(node.children),
+  }
+}
+
+function walkTree(node, visit) {
+  if (node == null || node === false) return
+  if (Array.isArray(node)) {
+    for (const child of node) walkTree(child, visit)
+    return
+  }
+  if (typeof node !== 'object') return
+  visit(node)
+  walkTree(node.children, visit)
+}
+
+function collectTreeText(node) {
+  if (node == null || node === false) return ''
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  if (Array.isArray(node)) return node.map(collectTreeText).join('')
+  if (typeof node === 'object') return collectTreeText(node.children)
+  return ''
+}
+
+function sectionTitles(tree) {
+  const titles = []
+  walkTree(tree, function (entry) {
+    const className = entry.props && entry.props.className ? String(entry.props.className) : ''
+    if (entry.type === 'h3' && className.indexOf('dw-section-title') !== -1) titles.push(collectTreeText(entry))
+    if (entry.type === 'summary' && className.indexOf('dw-activity-summary') !== -1) titles.push(collectTreeText(entry))
+  })
+  return titles
+}
+
+test('blocked detail with a question leads with answer and hides unblock from the primary slot', () => {
+  const { mod } = loadClient()
+  const api = mod.__internals
+  const t = function (key) { return api.ZH[key] || key }
+  const task = {
+    id: 'task_blocked',
+    title: '编写安全说明',
+    description: '## 背景\n需要一份安全说明。',
+    status: 'blocked',
+    priority: 'normal',
+    assignee: { kind: 'unassigned' },
+    revision: 3,
+    attempts: 1,
+    lastError: '需要确认权限口径',
+  }
+  const tree = expandTree(api.TaskDetail({
+    t: t,
+    taskId: task.id,
+    task: task,
+    view: {
+      task: task,
+      runs: [{
+        id: 'run_blocked',
+        status: 'blocked',
+        reason: '需要确认权限口径',
+        question: {
+          text: '请确认按哪种口径撰写？',
+          options: [{ label: '只写已文档化内容', tradeoff: '不臆造' }],
+          recommended: '只写已文档化内容',
+        },
+      }],
+      events: [],
+    },
+    reviews: [],
+    executions: [],
+    agents: [],
+  }))
+  const text = collectTreeText(tree)
+  assert.ok(text.includes('回答并继续'))
+  assert.ok(text.includes('请确认按哪种口径撰写？'))
+  assert.ok(!text.includes('当前状态没有可执行的操作。'))
+  const buttons = []
+  walkTree(tree, function (entry) {
+    if (entry.type === 'button') buttons.push(collectTreeText(entry))
+  })
+  assert.equal(buttons[0], '×')
+  assert.ok(buttons.includes('回答并继续'))
+  assert.ok(buttons.includes('更多操作'))
+  assert.ok(!buttons.includes('解除阻塞'))
+  assert.ok(text.indexOf('请确认按哪种口径撰写？') < text.indexOf('更多操作'))
+  assert.ok(text.indexOf('回答并继续') < text.indexOf('任务描述与运行信息'))
+  const titles = sectionTitles(tree)
+  assert.ok(titles.includes('任务描述与运行信息'))
+  assert.ok(titles.indexOf('任务描述与运行信息') < titles.findIndex(function (title) { return title.indexOf('活动记录') === 0 }))
+  assert.ok(!titles.includes('结果'))
+  assert.ok(text.includes('需要一份安全说明'))
+})
+
+test('review detail shows result and reviews before the collapsed description', () => {
+  const { mod } = loadClient()
+  const api = mod.__internals
+  const t = function (key) { return api.ZH[key] || key }
+  const task = {
+    id: 'task_review',
+    title: '增加可见重试',
+    description: '## 范围\n只处理超时重试。',
+    status: 'review',
+    priority: 'high',
+    assignee: { kind: 'unassigned' },
+    revision: 4,
+    attempts: 1,
+    result: {
+      summary: '已加上超时重试。',
+      evidence: ['unit tests passed'],
+      artifacts: [{ label: 'retry helper', path: 'src/retry.js' }],
+    },
+  }
+  const tree = expandTree(api.TaskDetail({
+    t: t,
+    taskId: task.id,
+    task: task,
+    view: {
+      task: task,
+      runs: [{ id: 'run_review', status: 'completed', summary: '已加上超时重试。' }],
+      events: [],
+    },
+    reviews: [{ id: 'rev_1', reviewerId: 'local-codex', reviewerName: 'Codex CLI', status: 'completed', verdict: 'pass', summary: '可以通过。' }],
+    executions: [],
+    agents: [{ id: 'local-codex', name: 'Codex CLI', kind: 'local' }],
+  }))
+  const titles = sectionTitles(tree)
+  assert.equal(titles[0], '结果')
+  assert.equal(titles[1], '智能体评审')
+  assert.ok(titles.includes('任务描述与运行信息'))
+  assert.ok(titles.indexOf('结果') < titles.indexOf('任务描述与运行信息'))
+  assert.ok(titles.indexOf('智能体评审') < titles.indexOf('任务描述与运行信息'))
+  const text = collectTreeText(tree)
+  assert.ok(text.includes('已加上超时重试。'))
+  assert.ok(text.includes('驳回并返工…'))
+  assert.ok(!text.includes('当前状态没有可执行的操作。'))
+})
+
+test('open detail keeps the description visible and omits the empty-action line', () => {
+  const { mod } = loadClient()
+  const api = mod.__internals
+  const t = function (key) { return api.ZH[key] || key }
+  const task = {
+    id: 'task_open',
+    title: '整理接入说明',
+    description: '## 背景\n需要一份接入说明。',
+    status: 'open',
+    priority: 'high',
+    assignee: { kind: 'unassigned' },
+    revision: 1,
+    attempts: 0,
+  }
+  const tree = expandTree(api.TaskDetail({
+    t: t,
+    taskId: task.id,
+    task: task,
+    view: { task: task, runs: [], events: [] },
+    reviews: [],
+    executions: [],
+    agents: [],
+  }))
+  const titles = sectionTitles(tree)
+  assert.equal(titles[0], '描述')
+  assert.ok(titles.includes('任务描述与运行信息'))
+  assert.ok(!collectTreeText(tree).includes('当前状态没有可执行的操作。'))
+  assert.equal(api.ZH['filter.active'], '未结束')
+  assert.equal(api.EN['filter.active'], 'Active')
+  assert.ok(!source.includes("t('detail.noActions')"))
 })

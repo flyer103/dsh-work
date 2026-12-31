@@ -620,6 +620,10 @@ test('agent management helpers, locale keys and settings page are present', asyn
   assert.ok(api.CSS.includes('.dw-agent'))
   assert.ok(source.includes('dw-settings-page'))
   assert.ok(api.CSS.includes('.dw-settings-page'))
+  const settingsRule = api.CSS.match(/\.dw-settings-page\s*\{[^}]*\}/)[0]
+  assert.ok(settingsRule.includes('flex: 1 1 auto'))
+  assert.ok(settingsRule.includes('min-height: 0'))
+  assert.ok(settingsRule.includes('overflow-y: auto'))
   assert.ok(api.CSS.includes('.dw-error-note'))
   assert.ok(!api.CSS.includes('--dsw-alias-state-error-secondary'))
   assert.deepEqual(api.agentInvocationForPreset('claude'), { command: 'claude', args: ['-p'] })

@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
 import { WorkBoardError, errorMessage } from './errors.js'
-import { captureDeliveredRevision, publicDelivery, unavailableReason } from './delivery.js'
+import { captureDeliveredRevision, publicDelivery, unavailableReason, NO_CODE_CHANGES_MARKER } from './delivery.js'
 
 export const DEFAULT_REVIEW_TIMEOUT_SECONDS = 300
 export const REVIEW_OUTPUT_MAX = 20000
@@ -170,6 +170,9 @@ export function buildReviewPrompt({ task, delivery } = {}) {
       'Commit: ' + String(delivery.commit),
     )
     if (isNonEmptyString(delivery.base)) lines.push('Base: ' + String(delivery.base))
+    if (delivery.noCodeChanges === true || (typeof delivery.patch === 'string' && delivery.patch.includes(NO_CODE_CHANGES_MARKER))) {
+      lines.push('', NO_CODE_CHANGES_MARKER)
+    }
     lines.push(
       '',
       'The Host captured this revision from the executor workspace and attached the delivered diff from the run base to HEAD.',

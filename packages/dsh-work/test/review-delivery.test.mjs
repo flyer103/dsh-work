@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { EventEmitter } from 'node:events'
@@ -788,7 +788,7 @@ test('block resume deliver keeps the original base and is not an empty diff', as
   assert.ok(captured.patch.includes(DELIVERED_TOKEN))
 })
 
-test('empty base..HEAD with no uncommitted changes is unavailable', async (t) => {
+test('empty base..HEAD with no uncommitted changes still captures a reviewable marker', async (t) => {
   const root = tempDir(t)
   const repo = initRepo(join(root, 'worker'))
   const head = commitFile(repo, 'README.md', 'base\n', 'base')
@@ -797,8 +797,56 @@ test('empty base..HEAD with no uncommitted changes is unavailable', async (t) =>
     agents: [{ id: 'local-worker', kind: 'local', cwd: repo }],
     base: head,
   })
-  assert.equal(captured.ok, false)
-  assert.ok(String(captured.reason).toLowerCase().includes('empty'))
+  assert.equal(captured.ok, true)
+  assert.equal(captured.noCodeChanges, true)
+  assert.ok(captured.patch.includes('No code changes in this delivery (base..HEAD empty, no uncommitted or untracked changes)'))
+})
+
+test('empty git delivery still runs review with the no-code-changes marker', async (t) => {
+  const root = tempDir(t)
+  const repo = initRepo(join(root, 'worker'))
+  const head = commitFile(repo, 'README.md', 'base\n', 'base')
+  const board = createBoard(t)
+  const prompts = []
+  const reviewer = {
+    id: 'local-reviewer',
+    name: 'Local Reviewer',
+    kind: 'local',
+    command: process.execPath,
+    args: ['-e', markerScript('REVIEW_VERDICT: pass\nREVIEW_SUMMARY: judged the textual result\n')],
+    timeoutSeconds: 10,
+  }
+  const review = createReviewService({
+    service: board.service,
+    agents: [reviewer],
+    now: () => board.clock.now,
+    spawnFn() {
+      return reviewingSshChild((prompt) => {
+        prompts.push(prompt)
+        return 'REVIEW_VERDICT: pass\nREVIEW_SUMMARY: judged the textual result\n'
+      })
+    },
+  })
+  t.after(() => review.dispose())
+  const task = board.service.createTask({
+    title: 'Verify the notes',
+    description: 'Confirm the research notes are complete.',
+    workspace: { cwd: repo },
+  }, { actor: HUMAN }).task
+  const claimed = board.service.claimTask(task.id, { actor: { kind: 'agent', id: 'agent:local-worker', name: 'Worker' } })
+  board.service.setRunDeliveryBase(claimed.task.activeRunId, head)
+  board.service.completeTask(task.id, {
+    runId: claimed.task.activeRunId,
+    leaseToken: claimed.leaseToken,
+    summary: 'Research notes verified; no code changes.',
+  })
+  review.startReview(task.id, { trigger: 'manual' })
+  await review.whenIdle()
+  assert.equal(prompts.length, 1)
+  assert.ok(prompts[0].includes('No code changes in this delivery (base..HEAD empty, no uncommitted or untracked changes)'))
+  assert.equal(board.service.getReviews(task.id)[0].status, 'completed')
+  assert.equal(board.service.getReviews(task.id)[0].verdict, 'pass')
+  assert.equal(board.service.getTask(task.id).task.status, 'review')
 })
 
 test('uncommitted capture failure marks the delivery unavailable', async (t) => {
@@ -898,4 +946,87 @@ test('untracked files are listed in the delivered patch', async (t) => {
   assert.equal(captured.ok, true)
   assert.ok(captured.patch.includes('notes.txt'))
   assert.ok(captured.patch.includes('untracked-note-token'))
+})
+
+test('untracked symlink content is not attached to the review patch', async (t) => {
+  const root = tempDir(t)
+  const repo = initRepo(join(root, 'worker'))
+  const base = commitFile(repo, 'README.md', 'base\n', 'base')
+  const secret = join(root, 'outside-secret.txt')
+  writeFileSync(secret, 'outside-secret-token-do-not-leak\n')
+  symlinkSync(secret, join(repo, 'leak.txt'))
+  const captured = await captureDeliveredRevision({
+    task: { sessionId: 'agent:local-worker', workspace: { cwd: repo } },
+    agents: [{ id: 'local-worker', kind: 'local', cwd: repo }],
+    base,
+  })
+  assert.equal(captured.ok, true)
+  assert.ok(captured.patch.includes('leak.txt'))
+  assert.ok(captured.patch.includes('symlink'))
+  assert.equal(captured.patch.includes('outside-secret-token-do-not-leak'), false)
+})
+
+test('untracked files are read from the repo root when cwd is a subdirectory', async (t) => {
+  const root = tempDir(t)
+  const repo = initRepo(join(root, 'worker'))
+  const base = commitFile(repo, 'README.md', 'base\n', 'base')
+  const subdir = join(repo, 'pkg')
+  mkdirSync(subdir)
+  writeFileSync(join(repo, 'root-note.txt'), 'subdir-cwd-untracked-token\n')
+  const captured = await captureDeliveredRevision({
+    task: { sessionId: 'sess-sub', workspace: { cwd: subdir } },
+    agents: [],
+    base,
+  })
+  assert.equal(captured.ok, true)
+  assert.ok(captured.patch.includes('root-note.txt'))
+  assert.ok(captured.patch.includes('subdir-cwd-untracked-token'))
+})
+
+test('untracked Chinese filenames are listed under default quotePath', async (t) => {
+  const root = tempDir(t)
+  const repo = initRepo(join(root, 'worker'))
+  git(repo, ['config', 'core.quotePath', 'true'])
+  const base = commitFile(repo, 'README.md', 'base\n', 'base')
+  writeFileSync(join(repo, '笔记.txt'), 'chinese-untracked-token\n')
+  const captured = await captureDeliveredRevision({
+    task: { sessionId: 'agent:local-worker', workspace: { cwd: repo } },
+    agents: [{ id: 'local-worker', kind: 'local', cwd: repo }],
+    base,
+  })
+  assert.equal(captured.ok, true)
+  assert.ok(captured.patch.includes('笔记.txt'))
+  assert.ok(captured.patch.includes('chinese-untracked-token'))
+})
+
+test('untracked filenames containing arrow text are read as literal names', async (t) => {
+  const root = tempDir(t)
+  const repo = initRepo(join(root, 'worker'))
+  const base = commitFile(repo, 'README.md', 'base\n', 'base')
+  writeFileSync(join(repo, 'notes -> copy.txt'), 'arrow-untracked-token\n')
+  const captured = await captureDeliveredRevision({
+    task: { sessionId: 'agent:local-worker', workspace: { cwd: repo } },
+    agents: [{ id: 'local-worker', kind: 'local', cwd: repo }],
+    base,
+  })
+  assert.equal(captured.ok, true)
+  assert.ok(captured.patch.includes('notes -> copy.txt'))
+  assert.ok(captured.patch.includes('arrow-untracked-token'))
+})
+
+test('one unreadable untracked file does not fail the whole delivery capture', async (t) => {
+  const root = tempDir(t)
+  const repo = initRepo(join(root, 'worker'))
+  const base = commitFile(repo, 'README.md', 'base\n', 'base')
+  writeFileSync(join(repo, 'good.txt'), 'good-untracked-token\n')
+  symlinkSync(join(repo, 'missing-target.txt'), join(repo, 'dangling.txt'))
+  const captured = await captureDeliveredRevision({
+    task: { sessionId: 'agent:local-worker', workspace: { cwd: repo } },
+    agents: [{ id: 'local-worker', kind: 'local', cwd: repo }],
+    base,
+  })
+  assert.equal(captured.ok, true)
+  assert.ok(captured.patch.includes('good-untracked-token'))
+  assert.ok(captured.patch.includes('dangling.txt'))
+  assert.ok(captured.patch.includes('symlink'))
 })

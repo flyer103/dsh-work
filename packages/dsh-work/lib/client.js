@@ -113,6 +113,7 @@ window.__ModuleLoader__.load({
         attemptN: 'Attempt {n}',
         snippetQuestion: 'Question: ',
         snippetRejected: 'Rejected: ',
+        unavailable: 'Unable to review',
       },
       assignee: {
         unassigned: 'Unassigned',
@@ -233,6 +234,19 @@ window.__ModuleLoader__.load({
         },
         delivery: 'Delivered revision',
         unavailableReason: 'Unable to review',
+        reason: {
+          commitMissing: 'Delivered commit is missing',
+          revisionUnavailable: 'Delivered revision is unavailable',
+          baseMissing: 'Delivery base is missing',
+          recordedBase: 'Recorded delivery base is unavailable',
+          workspaceMissing: 'Executor workspace is missing',
+          gitUnreadable: 'Could not read the executor git workspace',
+          patchFailed: 'Could not generate the delivered patch',
+          patchTooLarge: 'Delivered diff is too large to attach',
+          remoteHostMissing: 'Remote executor is missing SSH host details',
+          captureFailed: 'Could not capture the delivered revision',
+          notWorkTree: 'Recorded delivery base exists but the workspace is not a git work tree',
+        },
         trigger: {
           auto: 'Automatic',
           manual: 'Manual',
@@ -484,6 +498,7 @@ window.__ModuleLoader__.load({
         attemptN: '第 {n} 次尝试',
         snippetQuestion: '提问：',
         snippetRejected: '驳回：',
+        unavailable: '无法评审',
       },
       assignee: {
         unassigned: '未分配',
@@ -604,6 +619,19 @@ window.__ModuleLoader__.load({
         },
         delivery: '交付版本',
         unavailableReason: '无法评审',
+        reason: {
+          commitMissing: '交付的 commit 不存在',
+          revisionUnavailable: '交付版本不可用',
+          baseMissing: '缺少交付基线',
+          recordedBase: '记录的交付基线不可用',
+          workspaceMissing: '执行工作区缺失',
+          gitUnreadable: '无法读取执行工作区的 git 状态',
+          patchFailed: '无法生成交付补丁',
+          patchTooLarge: '交付差异过大，无法附上',
+          remoteHostMissing: '远程执行环境缺少 SSH 主机信息',
+          captureFailed: '无法捕获交付版本',
+          notWorkTree: '已记录交付基线，但工作区不是 git 仓库',
+        },
         trigger: {
           auto: '自动',
           manual: '手动',
@@ -889,6 +917,8 @@ window.__ModuleLoader__.load({
       .dw-card-meta { display: flex; flex-direction: column; gap: .125rem; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .75rem; line-height: 1.45; }
       .dw-card-meta-item { overflow-wrap: anywhere; }
       .dw-card-attempt { color: var(--dsw-alias-label-secondary, #68707c); font-size: .6875rem; font-weight: 600; line-height: 1.4; }
+      .dw-card-review { display: inline-flex; align-items: center; align-self: flex-start; padding: .0625rem .4375rem; border: 1px solid transparent; border-radius: 999px; font-size: .6875rem; font-weight: 600; line-height: 1.6; white-space: nowrap; }
+      .dw-card-review--unavailable { color: var(--dsw-alias-state-warning-primary, #a15c00); background: color-mix(in srgb, var(--dsw-alias-state-warning-primary, #a15c00) 12%, transparent); }
       .dw-card-snippet { display: block; overflow: hidden; color: var(--dsw-alias-label-secondary, #68707c); font-size: .75rem; line-height: 1.45; white-space: nowrap; text-overflow: ellipsis; }
       .dw-priority { display: inline-flex; align-items: center; align-self: flex-start; padding: .0625rem .4375rem; border: 1px solid transparent; border-radius: 999px; font-size: .6875rem; font-weight: 600; line-height: 1.6; white-space: nowrap; }
       .dw-priority--low { color: var(--dsw-alias-label-tertiary, #8a919c); background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.12)); }
@@ -1685,6 +1715,41 @@ window.__ModuleLoader__.load({
     function uiLocale(t) {
       if (typeof t === 'function' && t('title') === ZH.title) return 'zh-CN'
       return 'en-US'
+    }
+
+    function reviewIsUnavailable(review) {
+      return !!(review && (review.status === 'unavailable' || review.verdict === 'unavailable'))
+    }
+
+    function localizeUnavailableReason(reason, t) {
+      const translate = typeof t === 'function' ? t : defaultT
+      const text = String(reason || '').trim()
+      if (!text) return translate('review.unavailableReason')
+      if (uiLocale(translate) !== 'zh-CN') return text
+      const rules = [
+        [/^recorded delivery base exists but the workspace is not a git work tree/i, 'review.reason.notWorkTree'],
+        [/^delivered commit\b.*\bis missing\b/i, 'review.reason.commitMissing'],
+        [/^delivered revision is unavailable/i, 'review.reason.revisionUnavailable'],
+        [/^delivery base is missing/i, 'review.reason.baseMissing'],
+        [/^recorded delivery base/i, 'review.reason.recordedBase'],
+        [/^executor workspace is missing/i, 'review.reason.workspaceMissing'],
+        [/^could not read the executor git workspace/i, 'review.reason.gitUnreadable'],
+        [/^could not resolve the git repository root/i, 'review.reason.gitUnreadable'],
+        [/^could not generate the delivered patch/i, 'review.reason.patchFailed'],
+        [/^delivered diff is too large/i, 'review.reason.patchTooLarge'],
+        [/^remote executor is missing SSH host details/i, 'review.reason.remoteHostMissing'],
+        [/^could not capture the delivered revision/i, 'review.reason.captureFailed'],
+      ]
+      for (let i = 0; i < rules.length; i += 1) {
+        if (rules[i][0].test(text)) {
+          const mapped = translate(rules[i][1])
+          const colon = text.indexOf(':')
+          if (colon !== -1) return mapped + '：' + text.slice(colon + 1).trim()
+          const sha = text.match(/\b[0-9a-f]{7,64}\b/i)
+          return sha ? mapped + '：' + sha[0] : mapped
+        }
+      }
+      return text
     }
 
     function pad2(value) {
@@ -2942,11 +3007,15 @@ window.__ModuleLoader__.load({
       const assigneeText = hasAssignee ? formatAssignee(task.assignee, t) : ''
       const attempts = typeof task.attempts === 'number' && task.attempts > 1 ? task.attempts : 0
       const snippet = cardSnippet(task, t)
+      const reviews = Array.isArray(props.reviews) ? props.reviews : []
+      const unableReview = reviews.some(reviewIsUnavailable)
+      const unableLabel = unableReview ? t('card.unavailable') : ''
       const ariaLabel = t('card.accessible')
         .replace('{title}', title)
         .replace('{status}', statusLabel)
         .replace('{priority}', t('priority.' + priority))
         + (attempts ? ' · ' + t('card.attemptN').replace('{n}', String(attempts)) : '')
+        + (unableLabel ? ' · ' + unableLabel : '')
         + (hasAssignee ? ' · ' + t('card.assignee') + ': ' + assigneeText : '')
         + (snippet ? ' · ' + snippet : '')
       return h('button', {
@@ -2957,9 +3026,10 @@ window.__ModuleLoader__.load({
         'aria-label': ariaLabel,
       },
         h('span', { className: 'dw-card-title' }, title),
-        (priority === 'high' || priority === 'urgent' || attempts) ? h('span', { className: 'dw-card-row' },
+        (priority === 'high' || priority === 'urgent' || attempts || unableReview) ? h('span', { className: 'dw-card-row' },
           (priority === 'high' || priority === 'urgent') ? h('span', { className: 'dw-priority dw-priority--' + priority }, t('priority.' + priority)) : null,
-          attempts ? h('span', { className: 'dw-card-attempt' }, t('card.attemptN').replace('{n}', String(attempts))) : null
+          attempts ? h('span', { className: 'dw-card-attempt' }, t('card.attemptN').replace('{n}', String(attempts))) : null,
+          unableReview ? h('span', { className: 'dw-card-review dw-card-review--unavailable' }, unableLabel) : null
         ) : null,
         snippet ? h('span', { className: 'dw-card-snippet' }, snippet) : null,
         hasAssignee ? h('span', { className: 'dw-card-meta' },
@@ -2985,7 +3055,8 @@ window.__ModuleLoader__.load({
               laneTasks.length === 0
                 ? h('p', { className: 'dw-lane-empty' }, t('lane.empty'))
                 : laneTasks.map(function (task) {
-                    return h(TaskCard, { key: task.id, t: t, task: task, selected: task.id === props.selectedId, onSelect: props.onSelect })
+                    const taskReviews = props.reviews && Array.isArray(props.reviews[task.id]) ? props.reviews[task.id] : []
+                    return h(TaskCard, { key: task.id, t: t, task: task, reviews: taskReviews, selected: task.id === props.selectedId, onSelect: props.onSelect })
                   })
             )
           )
@@ -3753,7 +3824,7 @@ window.__ModuleLoader__.load({
               ? t('review.delivery') + ': ' + (deliveryBranch ? deliveryBranch + ' @ ' : '') + deliveryCommit
               : ''
             const unableReason = unable
-              ? String((review && (review.error || review.summary)) || t('review.unavailableReason'))
+              ? localizeUnavailableReason((review && (review.error || review.summary)) || t('review.unavailableReason'), t)
               : ''
             const meta = [t('review.trigger.' + trigger), review && review.startedAt ? formatTimestamp(review.startedAt, t) : ''].filter(Boolean).join(' · ')
             const reviewer = agents.find(function (agent) { return agent && agent.id === review.reviewerId })
@@ -4191,7 +4262,7 @@ window.__ModuleLoader__.load({
               )
             ) : h('div', { className: 'dw-body' + (selectedId ? ' dw-body--detail' : '') },
               h('div', { className: 'dw-board' },
-                h(TaskBoard, { t: t, tasks: visibleTasks, statuses: visibleStatuses, selectedId: selectedId, onSelect: handleSelect })
+                h(TaskBoard, { t: t, tasks: visibleTasks, statuses: visibleStatuses, selectedId: selectedId, onSelect: handleSelect, reviews: snapshot && snapshot.reviews ? snapshot.reviews : {} })
               ),
               selectedId ? h('div', { className: 'dw-scrim', 'aria-hidden': 'true', onClick: handleCloseDetail }) : null,
               selectedId ? h(TaskDetail, {
@@ -4370,6 +4441,8 @@ window.__ModuleLoader__.load({
       summarizeEventData: summarizeEventData,
       formatTimestamp: formatTimestamp,
       uiLocale: uiLocale,
+      localizeUnavailableReason: localizeUnavailableReason,
+      reviewIsUnavailable: reviewIsUnavailable,
       isSafeHttpUrl: isSafeHttpUrl,
       renderMarkdown: renderMarkdown,
       firstContentLine: firstContentLine,

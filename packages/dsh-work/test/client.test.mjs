@@ -989,7 +989,8 @@ test('review detail shows an unable-to-review result with its reason', () => {
   }))
   const text = collectTreeText(tree)
   assert.ok(text.includes('无法评审'))
-  assert.ok(text.includes('delivered commit is missing'))
+  assert.ok(text.includes('交付的 commit 不存在'))
+  assert.equal(text.includes('delivered commit is missing'), false)
   assert.ok(text.includes('交付版本'))
   assert.ok(text.includes('bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'))
   assert.ok(!text.includes('不通过'))
@@ -1057,6 +1058,16 @@ test('active columns, timestamps, event values, and card chrome follow the visua
   const highText = collectTreeText(highCard)
   assert.ok(highText.includes('高'))
   assert.ok(highText.includes('提问：需要确认口径'))
+  const unableCard = expandTree(api.TaskCard({
+    t: tZh,
+    task: { id: 't3', title: '核对说明', status: 'review', priority: 'normal', attempts: 1 },
+    reviews: [{ status: 'unavailable', verdict: 'unavailable' }],
+  }))
+  const unableText = collectTreeText(unableCard)
+  assert.ok(unableText.includes('无法评审'))
+  assert.equal(api.localizeUnavailableReason('delivered commit is missing', tZh), '交付的 commit 不存在')
+  assert.equal(api.localizeUnavailableReason('delivered commit a1b2c3d4e5f6789012345678abcdef0123456789 is missing', tZh), '交付的 commit 不存在：a1b2c3d4e5f6789012345678abcdef0123456789')
+  assert.equal(api.ZH['card.unavailable'], '无法评审')
   assert.ok(!source.includes('智能体'))
   assert.ok(!source.includes('进入 review'))
   assert.equal(api.ZH['review.selectionSummary'], '评审 Agent：{count} 个已选')

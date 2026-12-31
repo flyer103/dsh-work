@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
-import { existsSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs'
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
 
 const execFileAsync = promisify(execFile)
@@ -8,6 +8,8 @@ const execFileAsync = promisify(execFile)
 export const DELIVERY_PATCH_MAX = 200000
 export const DELIVERY_GIT_TIMEOUT_MS = 15000
 export const DELIVERY_SSH_TIMEOUT_MS = 20000
+export const NO_CODE_CHANGES_MARKER = 'No code changes in this delivery (base..HEAD empty, no uncommitted or untracked changes)'
+const UNTRACKED_CONTENT_MAX = 32768
 
 const SHA_PATTERN = /^[0-9a-f]{7,64}$/i
 
@@ -34,7 +36,7 @@ function trimOutput(value) {
 }
 
 function gitEnv() {
-  return { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' }
+  return { ...process.env, LC_ALL: 'C', LANG: 'C', GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' }
 }
 
 function classifyGitFailure(error, fallback) {
@@ -87,7 +89,7 @@ async function runLocalGit(cwd, args, options = {}) {
 async function runRemoteGit(agent, cwd, args, options = {}) {
   const timeout = typeof options.timeout === 'number' ? options.timeout : DELIVERY_SSH_TIMEOUT_MS
   const maxBuffer = typeof options.maxBuffer === 'number' ? options.maxBuffer : DELIVERY_PATCH_MAX + 65536
-  const gitCommand = ['git', '-C', quotePosix(cwd), ...args.map((arg) => quotePosix(arg))].join(' ')
+  const gitCommand = ['LC_ALL=C', 'LANG=C', 'git', '-C', quotePosix(cwd), ...args.map((arg) => quotePosix(arg))].join(' ')
   const sshArgs = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10']
   if (agent.port !== undefined) sshArgs.push('-p', String(agent.port))
   sshArgs.push('--', agent.user ? agent.user + '@' + agent.host : agent.host, gitCommand)
@@ -223,19 +225,74 @@ async function resolveDeliveryBase(run, commit, recordedBase) {
   }
 }
 
-function porcelainPath(line) {
-  const raw = line.length >= 3 ? line.slice(3) : ''
-  const renamed = raw.includes(' -> ') ? raw.slice(raw.indexOf(' -> ') + 4) : raw
-  return renamed.replace(/^"+|"+$/g, '')
+function splitNul(value) {
+  return String(value || '').split('\0').map((name) => name.replace(/\n+$/g, '')).filter((name) => name.length > 0)
 }
 
-function readLocalUntracked(cwd, relativePath) {
-  const full = join(cwd, relativePath)
-  const stat = statSync(full)
-  if (!stat.isFile() || stat.size > 32768) return null
-  const buffer = readFileSync(full)
-  if (buffer.includes(0)) return null
-  return buffer.toString('utf8')
+function isInsideRoot(rootReal, candidate) {
+  const rel = relative(rootReal, candidate)
+  return rel === '' || (rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel))
+}
+
+function attachNote(error) {
+  if (error && typeof error.code === 'string' && error.code.length > 0) return error.code
+  const message = error && error.message ? String(error.message) : 'unreadable'
+  return message.slice(0, 120)
+}
+
+function inspectLocalUntracked(root, relativePath) {
+  if (!relativePath || relativePath.includes('\0') || isAbsolute(relativePath)) {
+    return { note: 'not attached: path is outside the repository' }
+  }
+  if (relativePath.split(/[\\/]/).some((part) => part === '..')) {
+    return { note: 'not attached: path is outside the repository' }
+  }
+  let rootReal
+  try {
+    rootReal = realpathSync(root)
+  } catch (error) {
+    return { note: 'not attached: ' + attachNote(error) }
+  }
+  const full = resolve(rootReal, relativePath)
+  if (!isInsideRoot(rootReal, full)) {
+    return { note: 'not attached: path is outside the repository' }
+  }
+  let stat
+  try {
+    stat = lstatSync(full)
+  } catch (error) {
+    return { note: 'not attached: ' + attachNote(error) }
+  }
+  if (stat.isSymbolicLink()) return { note: 'symlink' }
+  try {
+    const parentReal = realpathSync(dirname(full))
+    if (!isInsideRoot(rootReal, parentReal)) {
+      return { note: 'not attached: path is outside the repository' }
+    }
+    const fileReal = realpathSync(full)
+    if (!isInsideRoot(rootReal, fileReal)) {
+      return { note: 'not attached: path is outside the repository' }
+    }
+  } catch (error) {
+    return { note: 'not attached: ' + attachNote(error) }
+  }
+  if (stat.isDirectory()) return { note: 'directory, content not attached' }
+  if (!stat.isFile()) return { note: 'not attached: not a regular file' }
+  if (stat.size > UNTRACKED_CONTENT_MAX) return { note: 'larger than 32KB, content not attached' }
+  let buffer
+  try {
+    buffer = readFileSync(full)
+  } catch (error) {
+    return { note: 'not attached: ' + attachNote(error) }
+  }
+  try {
+    const again = lstatSync(full)
+    if (again.isSymbolicLink()) return { note: 'symlink' }
+  } catch (error) {
+    return { note: 'not attached: ' + attachNote(error) }
+  }
+  if (buffer.includes(0)) return { note: 'binary, content not attached' }
+  return { contents: buffer.toString('utf8') }
 }
 
 async function captureUncommitted(run, source) {
@@ -243,20 +300,36 @@ async function captureUncommitted(run, source) {
   const dirty = trimOutput(await run(['status', '--porcelain'], buffer))
   if (dirty.length === 0) return { extra: '', dirty: false }
   let extra = '\n\nUncommitted changes in the executor workspace (git diff HEAD):\n' + await run(['diff', '--no-color', 'HEAD'], buffer)
-  const untracked = dirty.split('\n').filter((line) => line.startsWith('?? ')).map(porcelainPath).filter((name) => name.length > 0)
+  const untrackedFiles = splitNul(await run(['ls-files', '--others', '--exclude-standard', '-z', '--full-name'], buffer))
+  const untrackedDirs = splitNul(await run(['ls-files', '--others', '--directory', '--exclude-standard', '-z', '--full-name'], buffer))
+    .map((name) => name.replace(/\/+$/g, ''))
+    .filter((name) => name.length > 0 && !untrackedFiles.includes(name))
+  const untracked = untrackedDirs.concat(untrackedFiles)
   if (untracked.length > 0) {
-    extra += '\n\nUntracked files:\n' + untracked.map((name) => '- ' + name).join('\n')
-    for (const name of untracked) {
-      let contents = null
-      if (source.kind !== 'remote' && source.cwd) {
-        try {
-          contents = readLocalUntracked(source.cwd, name)
-        } catch (error) {
-          throw error
-        }
+    let toplevel = ''
+    if (source.kind !== 'remote') {
+      toplevel = trimOutput(await run(['rev-parse', '--show-toplevel']))
+      if (!toplevel) {
+        const error = new Error('could not resolve the git repository root')
+        throw error
       }
-      if (typeof contents === 'string') extra += '\n\nUntracked file ' + name + ':\n' + contents
     }
+    const listed = []
+    const attached = []
+    for (const name of untracked) {
+      if (source.kind === 'remote') {
+        listed.push('- ' + name + ' (remote untracked file, content not attached)')
+        continue
+      }
+      const inspected = inspectLocalUntracked(toplevel, name)
+      if (typeof inspected.contents === 'string') {
+        listed.push('- ' + name)
+        attached.push('\n\nUntracked file ' + name + ':\n' + inspected.contents)
+      } else {
+        listed.push('- ' + name + ' (' + (inspected.note || 'not attached: unreadable') + ')')
+      }
+    }
+    extra += '\n\nUntracked files:\n' + listed.join('\n') + attached.join('')
   }
   return { extra, dirty: true }
 }
@@ -270,6 +343,8 @@ async function capturePatch(run, base, commit, source) {
   const uncommitted = await captureUncommitted(run, source)
   const empty = log.length === 0 && diff.length === 0 && !uncommitted.dirty
   const patch = [
+    empty ? NO_CODE_CHANGES_MARKER : null,
+    empty ? '' : null,
     'Delivered commits (' + range + '):',
     log.length > 0 ? log : '(no commits in range)',
     '',
@@ -278,7 +353,7 @@ async function capturePatch(run, base, commit, source) {
     '',
     'Diff:',
     diff.length > 0 ? diff : '(no committed changes)',
-  ].join('\n') + uncommitted.extra
+  ].filter((line) => line !== null).join('\n') + uncommitted.extra
   return { patch, empty }
 }
 
@@ -363,7 +438,25 @@ export async function captureDeliveredRevision(input = {}) {
   if (probed.error) {
     return gitFailure(source, { reason: probed.error, base: isSha(opts.base) ? opts.base : null })
   }
-  const run = probed.run
+  let run = probed.run
+  let captureSource = source
+  try {
+    const toplevel = trimOutput(await run(['rev-parse', '--show-toplevel']))
+    if (!toplevel) {
+      return gitFailure(source, {
+        reason: 'could not resolve the git repository root',
+        base: isSha(opts.base) ? opts.base : null,
+      })
+    }
+    captureSource = { ...source, cwd: toplevel }
+    run = makeRunner(captureSource, runnersFrom(opts))
+  } catch (error) {
+    const classified = classifyGitFailure(error, 'could not resolve the git repository root')
+    return gitFailure(source, {
+      reason: classified.tooLarge ? classified.reason : 'could not resolve the git repository root: ' + classified.reason,
+      base: isSha(opts.base) ? opts.base : null,
+    })
+  }
   let commit
   let branch
   try {
@@ -371,13 +464,13 @@ export async function captureDeliveredRevision(input = {}) {
     branch = trimOutput(await run(['rev-parse', '--abbrev-ref', 'HEAD']))
   } catch (error) {
     const classified = classifyGitFailure(error, 'delivered commit is missing')
-    return gitFailure(source, {
+    return gitFailure(captureSource, {
       reason: classified.tooLarge ? classified.reason : 'delivered commit is missing: ' + classified.reason,
     })
   }
   const resolved = await resolveDeliveryBase(run, commit, opts.base)
   if (!resolved.ok) {
-    return gitFailure(source, {
+    return gitFailure(captureSource, {
       branch: branch || null,
       commit,
       reason: resolved.reason,
@@ -385,27 +478,19 @@ export async function captureDeliveredRevision(input = {}) {
   }
   let captured
   try {
-    captured = await capturePatch(run, resolved.base, commit, source)
+    captured = await capturePatch(run, resolved.base, commit, captureSource)
   } catch (error) {
     const classified = classifyGitFailure(error, 'could not generate the delivered patch')
-    return gitFailure(source, {
+    return gitFailure(captureSource, {
       branch: branch || null,
       commit,
       base: resolved.base,
       reason: classified.tooLarge ? classified.reason : 'could not generate the delivered patch: ' + classified.reason,
     })
   }
-  if (captured && captured.empty) {
-    return gitFailure(source, {
-      branch: branch || null,
-      commit,
-      base: resolved.base,
-      reason: 'delivered diff is empty: no commits in ' + resolved.base + '..' + commit + ' and no uncommitted changes',
-    })
-  }
   const patch = captured && captured.patch
   if (typeof patch !== 'string' || patch.length === 0) {
-    return gitFailure(source, {
+    return gitFailure(captureSource, {
       branch: branch || null,
       commit,
       base: resolved.base,
@@ -413,7 +498,7 @@ export async function captureDeliveredRevision(input = {}) {
     })
   }
   if (patch.length > DELIVERY_PATCH_MAX) {
-    return gitFailure(source, {
+    return gitFailure(captureSource, {
       branch: branch || null,
       commit,
       base: resolved.base,
@@ -428,7 +513,8 @@ export async function captureDeliveredRevision(input = {}) {
     base: resolved.base,
     patch,
     reason: null,
-    cwd: source.cwd,
+    cwd: captureSource.cwd,
+    noCodeChanges: captured.empty === true,
   }
 }
 

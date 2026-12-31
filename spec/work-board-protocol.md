@@ -147,11 +147,19 @@ A **public Run** has at most these properties:
   "evidence": ["..."],
   "artifacts": [{ "path": "...", "label": "..." }],
   "error": "...",
-  "reason": "..."
+  "reason": "...",
+  "question": {
+    "text": "Which API should this use?",
+    "options": [
+      { "label": "Keep REST", "tradeoff": "Smaller change, less flexible" },
+      { "label": "Switch to RPC", "tradeoff": "More work, clearer contract" }
+    ],
+    "recommended": "Keep REST"
+  }
 }
 ```
 
-Required public Run fields: `id`, `taskId`, `status`, `actor`, `sessionId`, `leaseExpiresAt`, `heartbeatAt`, `startedAt`. Optional public fields: `endedAt`, `summary`, `evidence`, `artifacts`, `error`, `reason`; each is present only when meaningful for the run's terminal state.
+Required public Run fields: `id`, `taskId`, `status`, `actor`, `sessionId`, `leaseExpiresAt`, `heartbeatAt`, `startedAt`. Optional public fields: `endedAt`, `summary`, `evidence`, `artifacts`, `error`, `reason`, `question`; each is present only when meaningful for the run's terminal state.
 
 - `status` is one of `running`, `completed`, `blocked`, `failed`, `expired`, `cancelled`.
 - `actor` MUST be the agent that claimed the task (`kind: "agent"`, with `id`). It is never overwritten on expiry, failure, cancellation, or completion; the system actor of an expiry applies to the `run.expired` event only.
@@ -159,6 +167,7 @@ Required public Run fields: `id`, `taskId`, `status`, `actor`, `sessionId`, `lea
 - `leaseExpiresAt` is `claimTime + leaseMs` initially and is replaced on heartbeat by `heartbeatTime + leaseMs`.
 - `endedAt` is set when the run leaves `running`.
 - `summary`, `evidence`, `artifacts` are copied from completion; `error` from failure; `reason` from block or cancellation.
+- `question` is an optional BlockQuestion copied from `blockTask`. A BlockQuestion is `{ text, options, recommended? }`: `text` is a trimmed string of 1..4000 characters; `options` is an array of 1..10 `{ label, tradeoff }` objects with unique trimmed labels of 1..80 characters and trimmed tradeoffs of 1..400 characters; `recommended`, when present, MUST equal one option `label`. Extra properties are invalid.
 
 **Internal run records** additionally hold `leaseToken` (secret) and `leaseMs` (internal lease duration). **Public run views MUST omit `leaseToken` and `leaseMs`.** Public run views are closed: unknown properties are invalid.
 
@@ -196,7 +205,7 @@ An Event is:
 - Allowed `type` values: `task.created`, `task.assigned`, `task.updated`, `task.commented`, `task.claimed`, `run.heartbeat`, `run.completed`, `run.blocked`, `run.failed`, `run.expired`, `task.accepted`, `task.rejected`, `task.unblocked`, `task.cancelled`.
 - Events of type `task.claimed`, `run.heartbeat`, `run.completed`, `run.blocked`, `run.failed`, and `run.expired` MUST carry a top-level `runId`.
 - `data` is an open object for useful detail, with one hard restriction: **no key named `leaseToken` or `leaseMs` may appear at any depth in `data`**, and no event may contain a lease token anywhere.
-- Normative data fields (implementations MUST include these when the event occurs): `task.claimed`, `run.heartbeat`, `run.completed`, `run.blocked`, `run.failed`, `run.expired` carry `data.runId`; `run.blocked`, `task.rejected`, `task.cancelled` carry `data.reason`; `run.failed` carries `data.error`; `task.commented` carries `data.body`; `task.updated` carries `data.changes` with the new values of updated fields. Other data properties (for example `task.assigned`'s `{ assignee }`, `run.completed`'s `{ summary }`, `run.heartbeat`'s `{ leaseExpiresAt }`) are informative and conformance MUST NOT depend on them.
+- Normative data fields (implementations MUST include these when the event occurs): `task.claimed`, `run.heartbeat`, `run.completed`, `run.blocked`, `run.failed`, `run.expired` carry `data.runId`; `run.blocked`, `task.rejected`, `task.cancelled` carry `data.reason`; `run.failed` carries `data.error`; `task.commented` carries `data.body`; `task.updated` carries `data.changes` with the new values of updated fields. When `blockTask` is given a `question`, `run.blocked` MUST also carry `data.question` with the stored BlockQuestion. Other data properties (for example `task.assigned`'s `{ assignee }`, `run.completed`'s `{ summary }`, `run.heartbeat`'s `{ leaseExpiresAt }`) are informative and conformance MUST NOT depend on them.
 - Event actor: task-level operations record the calling human; worker operations (`claimTask`, `heartbeatTask`, `completeTask`, `blockTask`, `failTask`) record the claiming agent (`run.actor`); lease expiry records the system actor `{ "kind": "system", "id": "lease-sweep" }`.
 - Every mutation appends exactly one event and increments that task's `revision` once. `createTask` emits `task.created` at revision 1. `sweep` appends one `run.expired` per expired run. `commentTask` appends an event and increments revision without changing status.
 
@@ -354,12 +363,13 @@ Effects:
 
 Completing a task with no active run, or after completion/failure/expiry/cancellation, yields `invalid_lease`.
 
-### 5.8 `blockTask(taskId, { runId, leaseToken, reason })` -> TaskView
+### 5.8 `blockTask(taskId, { runId, leaseToken, reason, question? })` -> TaskView
 
 - Resolve task; lease check -> `invalid_lease`.
 - `reason`: REQUIRED trimmed non-empty string of 1..4000 characters; else `invalid_input`.
+- `question`: OPTIONAL BlockQuestion (3.5). When omitted, the run has no `question`. When present it MUST be a valid BlockQuestion; otherwise `invalid_input`. A plain `reason` without `question` remains valid.
 
-Effects: Run `status = blocked`, `endedAt = now`, `reason` stored. Task `status = blocked`, `activeRunId = null`, `lastError = reason`, `revision += 1`, `updatedAt = now`. Append `run.blocked` with actor `run.actor`, top-level `runId`, `data.reason` (and `data.runId`). Return TaskView.
+Effects: Run `status = blocked`, `endedAt = now`, `reason` stored, and `question` stored when provided. Task `status = blocked`, `activeRunId = null`, `lastError = reason`, `revision += 1`, `updatedAt = now`. Append `run.blocked` with actor `run.actor`, top-level `runId`, `data.reason` (and `data.runId`), and `data.question` when a question was stored. Return TaskView.
 
 ### 5.9 `failTask(taskId, { runId, leaseToken, error })` -> TaskView
 
@@ -535,7 +545,7 @@ const adapter = {
   claimTask(taskId, { actor, leaseMs, expectedRevision }),
   heartbeatTask(taskId, { runId, leaseToken, leaseMs }),
   completeTask(taskId, { runId, leaseToken, summary, evidence, artifacts }),
-  blockTask(taskId, { runId, leaseToken, reason }),
+  blockTask(taskId, { runId, leaseToken, reason, question }),
   failTask(taskId, { runId, leaseToken, error }),
   acceptTask(taskId, { actor, expectedRevision }),
   rejectTask(taskId, { actor, reason, expectedRevision }),
@@ -585,7 +595,7 @@ The conformance suite MUST implement at least these named checks. Each check set
 9. **complete**: complete moves task to `review` (not `done`), run to `completed`, stores `result` (`summary`, `evidence`, `artifacts`, `completedAt`) and run fields; completion without/with wrong token fails `invalid_lease`.
 10. **stale/expired lease**: claim with a short lease, `sweep(future)` expires -> task `open`, run `expired`, `lastError: 'lease expired'`, system-actor `run.expired` event; old token complete -> `invalid_lease`; new claim succeeds with `attempts: 2`.
 11. **human acceptance**: only a human can accept/reject; worker accept -> `forbidden`; human accept moves to `done` and records `result.acceptedAt`/`acceptedBy`; reject moves to `open` with `rejectionReason`/reason event; accept/reject on a non-review task -> `task_not_in_review`.
-12. **block/fail/cancel**: block -> `blocked` with reason; human unblock -> `open` (worker unblock -> `forbidden`; unblock non-blocked -> `task_not_blocked`); fail -> `open` with `lastError`; cancel -> `cancelled` and an active run becomes `cancelled`; cancel `done` -> `invalid_state`.
+12. **block/fail/cancel**: block -> `blocked` with reason; optional BlockQuestion is stored on the run and in `run.blocked` `data.question`; invalid question -> `invalid_input` with no state change; human unblock -> `open` (worker unblock -> `forbidden`; unblock non-blocked -> `task_not_blocked`); fail -> `open` with `lastError`; cancel -> `cancelled` and an active run becomes `cancelled`; cancel `done` -> `invalid_state`.
 13. **revision CAS**: `expectedRevision` mismatch on assign/accept/etc. -> `revision_conflict` and changes nothing; matching succeeds; every mutation increments revision exactly once and appends one event; comments append events without changing status.
 14. **actor rules**: human claim -> `forbidden`; agent create/comment allowed; human-only operations (`assign`, `accept`, `reject`, `unblock`, `cancel`) reject agent/system actors with `forbidden`; events carry the correct actor kind/id (claiming agent for worker events, human for human events, system `lease-sweep` for expiry).
 15. **lazy expiry**: without an explicit sweep, a claim/complete/heartbeat/block/fail after expiry observes expiry (`invalid_lease` and an `run.expired` event); `getTask` and `listTasks` also expire due leases and return the task in `open` with the run `expired`.
@@ -644,6 +654,9 @@ Candidate future work (not in v0.1): lease renewal policy hints; idempotency key
 | `description` | 0..20000 characters |
 | `summary` | Trimmed 1..20000 characters |
 | `reason`, `error`, `body` | Trimmed 1..4000 characters |
+| BlockQuestion `text` | Trimmed 1..4000 characters |
+| BlockQuestion `options` | 1..10 entries; unique `label` 1..80; `tradeoff` 1..400 |
+| BlockQuestion `recommended` | Optional; MUST match one option `label` |
 | `evidence` entries | Trimmed 1..4000 characters each; array size unbounded in v0.1 |
 | `artifacts` | 0..100 entries; `path` trimmed non-empty; `label` optional string |
 | Explicit `id` | `^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`, unique |

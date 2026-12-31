@@ -1184,6 +1184,7 @@ async function checkBlockUnblockFailCancel(ctx) {
   actorMatches(blockEvent.actor, agentA, 'run.blocked event actor')
   assertRunRef(blockEvent, a.runId, 'run.blocked event')
   assertEqual(blockEvent.data && blockEvent.data.reason, blockReason, 'run.blocked event data.reason')
+  assertEqual(blockedRun.question, undefined, 'plain block stores no question')
   await expectCode(() => adapter.heartbeatTask(a.taskId, blockArgs), 'invalid_lease', 'heartbeat after block')
   await expectCode(
     () => adapter.completeTask(a.taskId, Object.assign({}, blockArgs, { summary: 'late' })),
@@ -1194,6 +1195,39 @@ async function checkBlockUnblockFailCancel(ctx) {
   await expectCode(() => adapter.claimTask(a.taskId, { actor: agentA, leaseMs }), 'not_claimable', 'claim while blocked')
   const open = await adapter.createTask({ title: 'Not blocked' }, { actor: human })
   await expectCode(() => adapter.unblockTask(open.task.id, { actor: human }), 'task_not_blocked', 'unblock open task')
+
+  const questioned = await createAndClaim(ctx, 'Structured block question', { leaseMs })
+  const question = {
+    text: 'Which API should this use?',
+    options: [
+      { label: 'Keep REST', tradeoff: 'Smaller change, less flexible' },
+      { label: 'Switch to RPC', tradeoff: 'More work, clearer contract' },
+    ],
+    recommended: 'Keep REST',
+  }
+  await expectCode(
+    () => adapter.blockTask(questioned.taskId, {
+      runId: questioned.runId,
+      leaseToken: questioned.token,
+      reason: 'need a decision',
+      question: { text: 'Which API?', options: [] },
+    }),
+    'invalid_input',
+    'block empty question options',
+  )
+  const stillQuestioned = await adapter.getTask(questioned.taskId)
+  assertEqual(stillQuestioned.task.status, 'in_progress', 'invalid question leaves task in_progress')
+  const questionedBlocked = await adapter.blockTask(questioned.taskId, {
+    runId: questioned.runId,
+    leaseToken: questioned.token,
+    reason: 'need a decision',
+    question,
+  })
+  const questionedRun = questionedBlocked.runs.find((item) => item.id === questioned.runId)
+  assertEqual(questionedRun && questionedRun.question, question, 'blocked run stores question')
+  const questionedEvent = questionedBlocked.events[questionedBlocked.events.length - 1]
+  assertEqual(questionedEvent.data && questionedEvent.data.question, question, 'run.blocked event data.question')
+  assertCleanView(questionedBlocked, 'structured block view')
 
   const blockedForAssign = await createAndClaim(ctx, 'Blocked then assigned', { leaseMs })
   await adapter.blockTask(blockedForAssign.taskId, {

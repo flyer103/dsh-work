@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+* **Feedback loop for blocked and rejected work** — `work_block` accepts an optional structured question; answering it, a human reject, or an agent review `fail` re-dispatches the original session with the feedback. After 3 attempts the task is blocked for a human decision. Only a human accept still moves a task to `done`.
+
 ## 0.1.1 (2026-12-30)
 
 ### Bug Fixes

@@ -25,6 +25,10 @@ export const BOUNDS = Object.freeze({
   bodyMax: 4000,
   evidenceEntryMax: 4000,
   maxArtifacts: 100,
+  questionTextMax: 4000,
+  questionOptionMax: 10,
+  questionLabelMax: 80,
+  questionTradeoffMax: 400,
   reviewOutputMax: 20000,
   reviewSummaryMax: 4000,
   reviewErrorMax: 4000,
@@ -247,7 +251,38 @@ function publicRun(run) {
   if (run.artifacts !== undefined) view.artifacts = clone(run.artifacts)
   if (run.error !== undefined) view.error = run.error
   if (run.reason !== undefined) view.reason = run.reason
+  if (run.question !== undefined) view.question = clone(run.question)
   return view
+}
+
+function normalizeQuestion(value) {
+  if (value === undefined) return undefined
+  if (!isPlainObject(value)) fail('invalid_input', 'question must be a plain object')
+  rejectUnknownKeys(value, ['text', 'options', 'recommended'], 'question')
+  const text = requireTrimmedString(value.text, 'question.text', BOUNDS.questionTextMax)
+  if (!Array.isArray(value.options)) fail('invalid_input', 'question.options must be an array')
+  if (value.options.length < 1 || value.options.length > BOUNDS.questionOptionMax) {
+    fail('invalid_input', 'question.options must contain 1..' + BOUNDS.questionOptionMax + ' entries')
+  }
+  const labels = new Set()
+  const options = value.options.map((option, index) => {
+    if (!isPlainObject(option)) fail('invalid_input', 'question.options[' + index + '] must be a plain object')
+    rejectUnknownKeys(option, ['label', 'tradeoff'], 'question.options[' + index + ']')
+    const label = requireTrimmedString(option.label, 'question.options[' + index + '].label', BOUNDS.questionLabelMax)
+    if (labels.has(label)) fail('invalid_input', 'question.options labels must be unique')
+    labels.add(label)
+    return {
+      label,
+      tradeoff: requireTrimmedString(option.tradeoff, 'question.options[' + index + '].tradeoff', BOUNDS.questionTradeoffMax),
+    }
+  })
+  const question = { text, options }
+  if (value.recommended !== undefined) {
+    const recommended = requireTrimmedString(value.recommended, 'question.recommended', BOUNDS.questionLabelMax)
+    if (!labels.has(recommended)) fail('invalid_input', 'question.recommended must match one option label')
+    question.recommended = recommended
+  }
+  return question
 }
 
 export class WorkBoardService {
@@ -926,15 +961,19 @@ export class WorkBoardService {
     return this._mutate(() => {
       const run = this._requireActiveRun(task, opts)
       const reason = requireTrimmedString(opts.reason, 'reason', BOUNDS.reasonMax)
+      const question = normalizeQuestion(opts.question)
       run.status = 'blocked'
       run.endedAt = at
       run.reason = reason
+      if (question !== undefined) run.question = clone(question)
       task.status = 'blocked'
       task.activeRunId = null
       task.lastError = reason
       task.revision += 1
       task.updatedAt = at
-      this._appendEvent('run.blocked', task.id, run.actor, at, { runId: run.id, data: { runId: run.id, reason } })
+      const data = { runId: run.id, reason }
+      if (question !== undefined) data.question = clone(question)
+      this._appendEvent('run.blocked', task.id, run.actor, at, { runId: run.id, data })
       return this._taskView(task)
     })
   }
@@ -1019,6 +1058,27 @@ export class WorkBoardService {
       return this._taskView(task)
     })
     this._notifyReview('onReviewLeft', { taskId })
+    return view
+  }
+
+  holdTask(taskId, options) {
+    const at = this._now()
+    this._expireDue(at)
+    const task = this._requireTask(taskId)
+    const opts = this._options(options)
+    const actor = requireKind(opts, 'human')
+    if (task.status !== 'open' && task.status !== 'review') fail('invalid_state', 'cannot hold a task in status ' + task.status)
+    const reason = requireTrimmedString(opts.reason, 'reason', BOUNDS.reasonMax)
+    const wasInReview = task.status === 'review'
+    const view = this._mutate(() => {
+      task.status = 'blocked'
+      task.lastError = reason
+      task.revision += 1
+      task.updatedAt = at
+      this._appendEvent('task.commented', task.id, actor, at, { data: { body: reason } })
+      return this._taskView(task)
+    })
+    if (wasInReview) this._notifyReview('onReviewLeft', { taskId })
     return view
   }
 
@@ -1122,6 +1182,7 @@ export const __internals = {
   normalizeAssignee,
   normalizeEvidence,
   normalizeArtifacts,
+  normalizeQuestion,
   reachesTask,
   safeEqual,
 }

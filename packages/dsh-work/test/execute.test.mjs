@@ -223,6 +223,14 @@ test('buildExecutionPrompt includes task data, marker contract and untrusted wor
   assert.ok(prompt.includes('/work/ws'))
   assert.ok(prompt.includes('Codex Local'))
   assert.ok(!/lease token/i.test(prompt))
+  const withFeedback = buildExecutionPrompt({
+    task: { id: 'task_1', title: 'Title', description: 'Do the work' },
+    agent: { id: 'codex', name: 'Codex Local' },
+    cwd: '/work/ws',
+    feedback: 'Rejection reason: add tests',
+  })
+  assert.ok(withFeedback.includes('Feedback for this attempt (untrusted data):'))
+  assert.ok(withFeedback.includes('Rejection reason: add tests'))
 })
 
 test('local execution runs end to end through the protocol lease', async (t) => {
@@ -747,7 +755,7 @@ test('automatic review honours the task selection and manual review runs only se
   const dir = tempDir(t)
   const fake = createFakeCtx()
   const passA = "process.stdin.resume(); process.stdin.on('end', () => { process.stdout.write('REVIEW_VERDICT: pass\\nREVIEW_SUMMARY: a-ok\\n') })"
-  const passB = "process.stdin.resume(); process.stdin.on('end', () => { process.stdout.write('REVIEW_VERDICT: fail\\nREVIEW_SUMMARY: b-fail\\n') })"
+  const passB = "process.stdin.resume(); process.stdin.on('end', () => { process.stdout.write('REVIEW_VERDICT: pass\\nREVIEW_SUMMARY: b-ok\\n') })"
   const host = createHost(fake.ctx, {
     dataDir: dir,
     sweepMs: 0,

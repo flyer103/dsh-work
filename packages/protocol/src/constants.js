@@ -74,4 +74,8 @@ export const BOUNDS = Object.freeze({
   bodyMax: 4000,
   evidenceEntryMax: 4000,
   maxArtifacts: 100,
+  questionTextMax: 4000,
+  questionOptionMax: 10,
+  questionLabelMax: 80,
+  questionTradeoffMax: 400,
 })

@@ -19,7 +19,7 @@ Open the **Work board** entry in the sidebar. The panel polls `GET /dsh-work/api
   - `open` assigned to an agent/session: **Run in assigned session** (starts in the assignee's session id); same secondary/overflow, with **Run with agent…** listing only the eligible agent. `open` assigned to a human: no run action, a note explains reassignment, and only overflow Assign/Cancel are offered.
   - `in_progress`: no primary; shows the active run and Copy session id; overflow Cancel.
   - `review`: **Accept**; secondary **Reject…** reveals the reason field and **Reject task**. The Agent reviews section separately offers **Run agent review** for the selected agents; it is disabled while a review is running or when the explicit selection is empty, and is advisory only.
-  - `blocked`: **Unblock**; overflow Cancel.
+  - `blocked`: **Unblock**; the inspector shows the block reason and any structured question with option labels and tradeoffs. **Answer and resume** records the chosen option and/or typed answer, unblocks, and returns the task to the original session. Overflow Cancel.
   - `done` / `cancelled`: no actions.
   - **Cancel task…** always opens an inline confirmation (**Keep task** / **Cancel task**) before calling the API.
 - **After actions:** the board state and open inspector refresh while retaining selection. The filter switches to Completed after accept/cancel and to Active after create/start/reject/unblock; assign keeps the current filter.

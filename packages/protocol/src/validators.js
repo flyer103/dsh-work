@@ -276,9 +276,58 @@ export function validateTask(task, path = 'task') {
   return { ok: errors.length === 0, errors }
 }
 
+export function validateQuestion(question, path = 'question') {
+  const errors = []
+  if (!isPlainObject(question)) {
+    add(errors, path, 'must be a plain object')
+    return { ok: false, errors }
+  }
+  hasOnlyKeys(question, ['text', 'options', 'recommended'], errors, path)
+  if (!('text' in question)) {
+    add(errors, `${path}.text`, 'is required')
+  } else if (!isTrimmedNonEmptyString(question.text, BOUNDS.questionTextMax)) {
+    add(errors, `${path}.text`, `must be a non-empty trimmed string of at most ${BOUNDS.questionTextMax} characters`)
+  }
+  if (!('options' in question)) {
+    add(errors, `${path}.options`, 'is required')
+  } else if (!Array.isArray(question.options)) {
+    add(errors, `${path}.options`, 'must be an array')
+  } else if (question.options.length < 1 || question.options.length > BOUNDS.questionOptionMax) {
+    add(errors, `${path}.options`, `must contain 1..${BOUNDS.questionOptionMax} entries`)
+  } else {
+    const labels = new Set()
+    question.options.forEach((option, index) => {
+      const optionPath = `${path}.options[${index}]`
+      if (!isPlainObject(option)) {
+        add(errors, optionPath, 'must be a plain object')
+        return
+      }
+      hasOnlyKeys(option, ['label', 'tradeoff'], errors, optionPath)
+      if (!isTrimmedNonEmptyString(option.label, BOUNDS.questionLabelMax)) {
+        add(errors, `${optionPath}.label`, `must be a non-empty trimmed string of at most ${BOUNDS.questionLabelMax} characters`)
+      } else if (labels.has(option.label)) {
+        add(errors, `${optionPath}.label`, 'must be unique')
+      } else {
+        labels.add(option.label)
+      }
+      if (!isTrimmedNonEmptyString(option.tradeoff, BOUNDS.questionTradeoffMax)) {
+        add(errors, `${optionPath}.tradeoff`, `must be a non-empty trimmed string of at most ${BOUNDS.questionTradeoffMax} characters`)
+      }
+    })
+    if (question.recommended !== undefined) {
+      if (!isTrimmedNonEmptyString(question.recommended, BOUNDS.questionLabelMax)) {
+        add(errors, `${path}.recommended`, `must be a non-empty trimmed string of at most ${BOUNDS.questionLabelMax} characters`)
+      } else if (!labels.has(question.recommended)) {
+        add(errors, `${path}.recommended`, 'must match one option label')
+      }
+    }
+  }
+  return { ok: errors.length === 0, errors }
+}
+
 const RUN_KEYS = [
   'id', 'taskId', 'status', 'actor', 'sessionId', 'leaseExpiresAt', 'heartbeatAt', 'startedAt',
-  'endedAt', 'summary', 'evidence', 'artifacts', 'error', 'reason',
+  'endedAt', 'summary', 'evidence', 'artifacts', 'error', 'reason', 'question',
 ]
 
 const RUN_REQUIRED = ['id', 'taskId', 'status', 'actor', 'sessionId', 'leaseExpiresAt', 'heartbeatAt', 'startedAt']
@@ -329,6 +378,10 @@ export function validateRun(run, path = 'run') {
   }
   if (run.reason !== undefined && !isTrimmedNonEmptyString(run.reason, BOUNDS.reasonMax)) {
     add(errors, `${path}.reason`, `must be a non-empty trimmed string of at most ${BOUNDS.reasonMax} characters`)
+  }
+  if (run.question !== undefined) {
+    const questionResult = validateQuestion(run.question, `${path}.question`)
+    errors.push(...questionResult.errors)
   }
   return { ok: errors.length === 0, errors }
 }

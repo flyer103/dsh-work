@@ -113,7 +113,7 @@ An adapter is an object exposing these methods (sync return or Promise; optional
   claimTask(taskId, { actor, leaseMs?, expectedRevision? }),  // -> TaskView & { leaseToken }
   heartbeatTask(taskId, { runId, leaseToken, leaseMs? }),     // -> TaskView
   completeTask(taskId, { runId, leaseToken, summary, evidence?, artifacts? }), // -> TaskView
-  blockTask(taskId, { runId, leaseToken, reason }),           // -> TaskView
+  blockTask(taskId, { runId, leaseToken, reason, question? }), // -> TaskView
   failTask(taskId, { runId, leaseToken, error }),             // -> TaskView
   acceptTask(taskId, { actor, expectedRevision? }),           // -> TaskView
   rejectTask(taskId, { actor, reason?, expectedRevision? }),  // -> TaskView

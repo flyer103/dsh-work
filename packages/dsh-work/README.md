@@ -23,7 +23,8 @@ Then restart DSH so the Host half reloads (or install from a package/directory t
 1. In **Work board**, create a task (title, description, priority, optional workspace).
 2. Click **Run in new session**. The Host creates a DSH Session, claims the task with a fresh run and lease token, and queues a worker prompt into that Session.
 3. The worker uses the board tools (`work_heartbeat`, `work_complete`, ...). Completion moves the task to **review**, not done.
-4. A human clicks **Accept** or **Reject** in the task detail. Rejection returns the task to `open` with a reason.
+4. A human clicks **Accept** or **Reject** in the task detail. Rejection records the reason and the Host re-dispatches the original session with that reason and the previous result summary.
+5. If the worker calls `work_block`, the inspector shows the reason and any structured question. **Answer and resume** records the answer, unblocks, and returns the task to the same session (or a fresh session with the same workspace if the original is gone).
 
 With registered CLI agents, an open task can instead be run with **Run with agent…**, and each task can choose which **Review agents** run automatically on entering **review** or manually via **Run agent review**. Their results are advisory and never block Accept or Reject. See [Agent pool: execution and review](#agent-pool-execution-and-review).
 
@@ -39,7 +40,7 @@ An existing Session can be targeted by entering its id and clicking **Run in ses
 | `work_claim` | Claim an unassigned/matching open task; returns the lease token |
 | `work_heartbeat` | Extend the active run's lease |
 | `work_complete` | End the run with summary, optional evidence and artifacts; task goes to review |
-| `work_block` | Ask for human input; task goes to blocked |
+| `work_block` | Ask for human input; task goes to blocked. Optional `question`: `{ text, options: [{ label, tradeoff }], recommended? }` |
 | `work_fail` | Report a failed attempt; task returns to open with `lastError` |
 | `work_comment` | Append a comment without changing status |
 
@@ -53,7 +54,7 @@ The Client UI uses three owner-facing routes:
 |---|---|---|
 | GET | `/dsh-work/api/state` | `{ board, tasks, workspaces, serverTime, agents, taskAgents, reviews, executions }` |
 | GET | `/dsh-work/api/task?taskId=...` | `{ task, runs, events, reviews, executions, taskAgents }` |
-| POST | `/dsh-work/api/action` | `create-task`, `assign-task`, `update-task`, `start-task`, `run-agent`, `accept-task`, `reject-task`, `unblock-task`, `cancel-task`, `comment-task`, `run-review`, `set-task-agents`, `save-agent`, `delete-agent`; legacy `save-reviewer`/`delete-reviewer` are accepted aliases |
+| POST | `/dsh-work/api/action` | `create-task`, `assign-task`, `update-task`, `start-task`, `run-agent`, `accept-task`, `reject-task`, `unblock-task`, `answer-block`, `cancel-task`, `comment-task`, `run-review`, `set-task-agents`, `save-agent`, `delete-agent`; legacy `save-reviewer`/`delete-reviewer` are accepted aliases |
 
 Every request requires `x-dsh-work: 1`. POST requires `content-type: application/json`, an `Origin` matching `Host` when present, and a body ≤1 MiB. These are CSRF/local-process guardrails, **not** user authentication; DSH's own web authentication applies first, and plugin routes are not covered by it. Do not expose a DSH Host on an untrusted network without understanding the threat model in the protocol spec.
 
@@ -124,7 +125,7 @@ REVIEW_VERDICT: pass|fail
 REVIEW_SUMMARY: <one-line summary>
 ```
 
-Missing markers produce verdict `unknown`; a non-zero exit is `failed`, and exceeding `timeoutSeconds` is `timeout`. Markers are parsed from the full stdout stream; the stored stdout (bounded to 20000 characters) and summary live in `board.json` under `reviews` and are shown in the task detail. Review records are separate from protocol Tasks/Runs/Events: they never change task status, revision or events, and they never gate human acceptance.
+Missing markers produce verdict `unknown`; a non-zero exit is `failed`, and exceeding `timeoutSeconds` is `timeout`. Markers are parsed from the full stdout stream; the stored stdout (bounded to 20000 characters) and summary live in `board.json` under `reviews` and are shown in the task detail. Review records stay separate from protocol Tasks/Runs/Events. A `pass` or `unknown` verdict changes nothing. A completed `fail` verdict is treated like a reject: the Host records the review summary as the rejection reason and re-dispatches the original session with the reviewer summary and output. Human acceptance is still required to reach `done`. Automatic rework stops after 3 attempts and moves the task to `blocked` for a human decision.
 
 **Per-task selection.** `taskAgents` maps a task id to `{ executeAgentId?, reviewAgentIds? }`. It is plugin metadata, not a protocol field: it never changes task status, revision, `updatedAt` or events. `executeAgentId` is only the default selected in the UI; it neither starts work nor reserves an assignee. Ids of deleted agents are ignored; removing an agent does not cancel its in-flight runs or reviews.
 
@@ -134,6 +135,6 @@ Data lives in `$DSH_HOME/dsh-work/board.json` (atomic temp+fsync+rename; corrupt
 
 Verified 2026-12-29 on DSH 0.4.1-alpha.1 Desktop: sidebar entry, panel render, task display, **Run in new session**, real worker `work_heartbeat` + `work_complete`, review UI update, and human **Accept** to done. Verified 2026-12-30 on DSH 0.4.1-alpha.1 Desktop for the agent pool and the in-panel Settings tab: the Work board header shows **Board** / **Settings** tabs (no DSH system Settings section); the Settings tab added a remote Claude agent from the **Claude Code** preset via Advanced options (SSH alias `vultr`, working directory `/tmp`, timeout `120`), saved and deleted it with confirmation; **Run with agent…** executed over `ssh -o BatchMode=yes` (`completed` execution record) and the automatically triggered review returned `REVIEW_VERDICT: pass` (`Trigger: Automatic`, `Completed`). Earlier in the same session, local Node execution and per-task review selection were verified (only the selected agent auto-ran, manual review ran the selected subset, explicit empty selection skipped automatic review). Discovery was also verified: local **Claude Code / Codex CLI / Pi / Kimi Code** and remote `vultr` **Claude Code / Codex CLI / Pi** were listed, and one-click Add created `local-pi`, `local-kimi` and `vultr-claude`; a task run with `local-pi` completed and passed automatic review using its configured DeepSeek V4.1 Flash default model (`deepseek-flash`). A separate task run with `local-kimi` completed, passed automatic review, and was accepted to `done`. Environments were verified too: existing remote agents migrated to a derived SSH environment; adding **Vultr Test** (SSH host `vultr`) automatically scanned Claude Code / Codex CLI / Pi, one-click Add saved `vultr-pi` bound to `vultr-test`, deleting the in-use environment was rejected, and task selectors showed Local / Vultr Test environment labels; the pre-test board data was restored afterwards.
 
-Known limits (v0.1): single Host/single writer; JSON ledger; no multi-user auth, distributed remote worker pool, multi-host boards, worktrees, auto-dispatch loop, decomposition, PR gate, or task deletion. Session status is not inferred as completion; the worker must call a terminal tool or its lease expires. CLI execution needs the protocol claim and one agent per run (no parallel agents on one task); remote processes may outlive a Host crash; execution timeout uses the agent's single `timeoutSeconds` (raise it for long tasks). Agent reviews are advisory, use local processes or `ssh` (no HTTP agent protocol, retries, quorum or gating), and review output is stored in the board file. DSH is alpha and its UI/session APIs can change.
+Known limits (v0.1): single Host/single writer; JSON ledger; no multi-user auth, distributed remote worker pool, multi-host boards, worktrees, pull-queue auto-dispatch, decomposition, PR gate, or task deletion. Blocked/rejected/review-fail rework is a Host policy with a 3-attempt cap. Session status is not inferred as completion; the worker must call a terminal tool or its lease expires. CLI execution needs the protocol claim and one agent per run (no parallel agents on one task); remote processes may outlive a Host crash; execution timeout uses the agent's single `timeoutSeconds` (raise it for long tasks). Agent reviews are advisory, use local processes or `ssh` (no HTTP agent protocol, retries, quorum or gating), and review output is stored in the board file. DSH is alpha and its UI/session APIs can change.
 
 See the [repository](https://github.com/flyer103/dsh-work) for the protocol, conformance suite, design record and roadmap. MIT.

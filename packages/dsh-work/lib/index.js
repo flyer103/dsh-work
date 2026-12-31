@@ -4,6 +4,7 @@ import { createDispatcher } from './dispatcher.js'
 import { createWorkTools } from './tools.js'
 import { createReviewService, normalizeAgents, validateAgent } from './review.js'
 import { createExecutionService } from './execute.js'
+import { createFeedbackLoop } from './feedback.js'
 import { discoverAgents, validateHost } from './discover.js'
 import { normalizeEnvironments, resolveAgentEnvironments, validateEnvironment, withLocalEnvironment, LOCAL_ENVIRONMENT_ID } from './environments.js'
 import { WorkBoardError, errorMessage, isWorkBoardError } from './errors.js'
@@ -14,6 +15,7 @@ export { createDispatcher, buildWorkerPrompt } from './dispatcher.js'
 export { createWorkTools, TOOL_NAMES } from './tools.js'
 export { createReviewService, normalizeReviewAgents, normalizeAgents, validateReviewAgent, validateAgent, buildReviewPrompt, parseReviewOutput } from './review.js'
 export { createExecutionService, buildExecutionPrompt, parseExecutionOutput } from './execute.js'
+export { createFeedbackLoop, MAX_ATTEMPTS, ATTEMPT_CAP_REASON } from './feedback.js'
 export { discoverAgents, discoverEnvironmentAgents, discoverLocalAgents, discoverRemoteAgents, KNOWN_AGENT_PRESETS } from './discover.js'
 export { normalizeEnvironments, validateEnvironment, resolveAgentEnvironments, withLocalEnvironment, LOCAL_ENVIRONMENT_ID } from './environments.js'
 export { WorkBoardError, BoardError } from './errors.js'
@@ -273,11 +275,24 @@ export async function performAction(host, body) {
       const extra = {}
       if (body.reason !== undefined) extra.reason = body.reason
       const view = service.rejectTask(body.taskId, actionOptions(body, extra))
-      return { view }
+      if (!host.feedback) return { view }
+      const resumed = await host.feedback.afterReject(body.taskId, view.task.result && view.task.result.rejectionReason)
+      return { view: resumed.view, sessionId: resumed.sessionId }
     }
     case 'unblock-task': {
       const view = service.unblockTask(body.taskId, actionOptions(body))
       return { view }
+    }
+    case 'answer-block': {
+      if (!host.feedback) throw new WorkBoardError('invalid_state', 'feedback loop is unavailable')
+      const resumed = await host.feedback.answerAndResume({
+        taskId: body.taskId,
+        option: body.option,
+        text: body.text,
+        answer: body.answer,
+        expectedRevision: body.expectedRevision,
+      })
+      return { view: resumed.view, sessionId: resumed.sessionId }
     }
     case 'cancel-task': {
       const extra = {}
@@ -672,8 +687,19 @@ export function createHost(ctx, config = {}) {
   const resolved = resolveAgentEnvironments(storedAgents !== null ? storedAgents : configAgents, storedEnvironments !== null ? storedEnvironments : configEnvironments)
   const agents = resolved.agents
   const seedEnvironments = resolved.environments
-  const review = createReviewService({ service, agents, now })
   const execute = createExecutionService({ service, agents, now, leaseMs })
+  const feedback = createFeedbackLoop({
+    service,
+    dispatcher,
+    execute,
+    humanActor,
+  })
+  const review = createReviewService({
+    service,
+    agents,
+    now,
+    onFinished: (record) => feedback.onReviewFinished(record),
+  })
   service.setRunHooks({
     onRunStopped: (payload) => {
       execute.cancelRun(payload.taskId, payload.runId, payload.reason, payload.cause)
@@ -702,7 +728,7 @@ export function createHost(ctx, config = {}) {
     },
   })
   const tools = createWorkTools({ service })
-  const host = { store, service, dispatcher, review, execute, tools, boardName, sweepMs, leaseMs, now, seedEnvironments, get agents() { return review.listAgents() }, get environments() { return hostEnvironments(host) } }
+  const host = { store, service, dispatcher, review, execute, feedback, tools, boardName, sweepMs, leaseMs, now, seedEnvironments, get agents() { return review.listAgents() }, get environments() { return hostEnvironments(host) } }
   try {
     runEffect(ctx, () => () => {
       execute.dispose()

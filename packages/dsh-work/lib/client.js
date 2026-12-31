@@ -376,6 +376,13 @@ window.__ModuleLoader__.load({
         rejectReasonLabel: 'Rejection reason (optional)',
         rejectReasonPlaceholder: 'What needs to change?',
         unblock: 'Unblock',
+        answerResume: 'Answer and resume',
+        questionTitle: 'Worker question',
+        questionRecommended: 'Recommended',
+        answerLabel: 'Your answer',
+        answerPlaceholder: 'Pick an option and/or type an answer.',
+        needAnswer: 'Pick an option or type an answer first.',
+        answered: 'Answer recorded and the task was resumed.',
         cancelOpen: 'Cancel task…',
         cancelConfirmTitle: 'Cancel this task?',
         cancelConfirmBody: 'This stops any active run and moves the task to Cancelled. This cannot be undone.',
@@ -726,6 +733,13 @@ window.__ModuleLoader__.load({
         rejectReasonLabel: '驳回原因（可选）',
         rejectReasonPlaceholder: '需要修改什么？',
         unblock: '解除阻塞',
+        answerResume: '回答并继续',
+        questionTitle: '执行者提问',
+        questionRecommended: '建议选项',
+        answerLabel: '你的回答',
+        answerPlaceholder: '选择一个选项，或填写回答。',
+        needAnswer: '请先选择一个选项或填写回答。',
+        answered: '已记录回答并继续执行任务。',
         cancelOpen: '取消任务…',
         cancelConfirmTitle: '取消这个任务？',
         cancelConfirmBody: '这会停止当前运行并把任务移到“已取消”，且无法撤销。',
@@ -888,6 +902,10 @@ window.__ModuleLoader__.load({
       .dw-action-panel .dw-field + .dw-field { margin-top: .5rem; }
       .dw-action-panel > .dw-hint:first-child { margin: 0 0 .5rem; }
       .dw-action-panel .dw-hint { margin: .375rem 0 0; }
+      .dw-choice-list { display: flex; flex-direction: column; gap: .375rem; margin: .5rem 0; }
+      .dw-choice { display: grid; grid-template-columns: auto 1fr; gap: .25rem .5rem; align-items: start; }
+      .dw-choice-label { font-weight: 600; }
+      .dw-choice-tradeoff, .dw-choice-rec { grid-column: 2; color: var(--dsw-alias-label-secondary, #5c6570); font-size: .875rem; }
       .dw-detail-actions > .dw-hint { margin: .5rem 0 0; }
       .dw-action-panel--confirm .dw-action-row { margin-top: .625rem; }
       .dw-confirm-title { margin: 0 0 .25rem; font-size: .875rem; font-weight: 600; line-height: 1.45; }
@@ -1173,6 +1191,28 @@ window.__ModuleLoader__.load({
 
     async function unblockTask(taskId) {
       return requestJson(API_ACTION, { method: 'POST', body: { action: 'unblock-task', taskId: taskId } })
+    }
+
+    function buildAnswerBlockPayload(taskId, option, text) {
+      const payload = { action: 'answer-block', taskId: taskId }
+      const selected = typeof option === 'string' ? option.trim() : ''
+      const answer = typeof text === 'string' ? text.trim() : ''
+      if (selected) payload.option = selected
+      if (answer) payload.text = answer
+      return payload
+    }
+
+    async function answerBlock(taskId, option, text) {
+      return requestJson(API_ACTION, { method: 'POST', body: buildAnswerBlockPayload(taskId, option, text) })
+    }
+
+    function latestBlockQuestion(runs) {
+      const list = Array.isArray(runs) ? runs : []
+      for (let index = list.length - 1; index >= 0; index -= 1) {
+        const run = list[index]
+        if (run && run.status === 'blocked' && run.question && typeof run.question === 'object') return run.question
+      }
+      return null
     }
 
     async function cancelTask(taskId) {
@@ -1602,7 +1642,12 @@ window.__ModuleLoader__.load({
       const data = event && event.data
       if (!isObject(data)) return ''
       if (typeof data.body === 'string' && data.body) return data.body
-      if (typeof data.reason === 'string' && data.reason) return data.reason
+      if (typeof data.reason === 'string' && data.reason) {
+        if (data.question && typeof data.question === 'object' && typeof data.question.text === 'string' && data.question.text) {
+          return data.reason + ' — ' + data.question.text
+        }
+        return data.reason
+      }
       if (typeof data.error === 'string' && data.error) return data.error
       if (typeof data.runId === 'string' && data.runId) {
         const rest = {}
@@ -2499,6 +2544,8 @@ window.__ModuleLoader__.load({
       const [assignKind, setAssignKind] = React.useState('agent')
       const [assigneeInput, setAssigneeInput] = React.useState('')
       const [rejectReason, setRejectReason] = React.useState('')
+      const [answerOption, setAnswerOption] = React.useState('')
+      const [answerText, setAnswerText] = React.useState('')
       const [editTitle, setEditTitle] = React.useState('')
       const [editDescription, setEditDescription] = React.useState('')
       const [editPriority, setEditPriority] = React.useState('normal')
@@ -2528,6 +2575,8 @@ window.__ModuleLoader__.load({
         setOpenAction('')
         setMoreOpen(false)
         setInputError('')
+        setAnswerOption('')
+        setAnswerText('')
       }, [taskId, taskStatus])
 
       React.useEffect(function () {
@@ -2727,6 +2776,11 @@ window.__ModuleLoader__.load({
 
       function runUnblock() {
         runDetail('unblock', function () { return unblockTask(task.id) }, t('action.unblocked'), '')
+      }
+
+      function runAnswer() {
+        if (!answerOption && !answerText.trim()) { setInputError(t('action.needAnswer')); return }
+        runDetail('answer', function () { return answerBlock(task.id, answerOption, answerText) }, t('action.answered'), '')
       }
 
       function runCancel() {
@@ -2936,6 +2990,42 @@ window.__ModuleLoader__.load({
         ))
       }
 
+      if (task.status === 'blocked') {
+        const question = latestBlockQuestion(runs)
+        const optionNodes = []
+        if (question && Array.isArray(question.options)) {
+          question.options.forEach(function (entry, index) {
+            if (!entry || typeof entry.label !== 'string') return
+            const label = String(entry.label)
+            optionNodes.push(h('label', { key: label || ('opt-' + index), className: 'dw-choice' },
+              h('input', {
+                type: 'radio',
+                name: 'dsh-work-block-option',
+                value: label,
+                checked: answerOption === label,
+                disabled: busyAny,
+                onChange: function () { setAnswerOption(label) },
+              }),
+              h('span', { className: 'dw-choice-label' }, label),
+              entry.tradeoff ? h('span', { className: 'dw-choice-tradeoff' }, String(entry.tradeoff)) : null,
+              question.recommended === label ? h('span', { className: 'dw-choice-rec' }, t('action.questionRecommended')) : null
+            ))
+          })
+        }
+        actionChildren.push(h('div', { id: 'dsh-work-answer-block', className: 'dw-action-panel' },
+          h('h3', { className: 'dw-detail-minilabel' }, t('action.questionTitle')),
+          question && question.text ? h('p', { className: 'dw-description' }, String(question.text)) : (task.lastError ? h('p', { className: 'dw-description' }, String(task.lastError)) : null),
+          optionNodes.length ? h('div', { className: 'dw-choice-list', role: 'radiogroup', 'aria-label': t('action.questionTitle') }, ...optionNodes) : null,
+          h('div', { className: 'dw-field' },
+            h('label', { className: 'dw-label', htmlFor: 'dsh-work-block-answer' }, t('action.answerLabel')),
+            h('textarea', { id: 'dsh-work-block-answer', className: 'dw-textarea', rows: 2, value: answerText, placeholder: t('action.answerPlaceholder'), disabled: busyAny, onChange: function (event) { setAnswerText(event.target.value) } })
+          ),
+          h('div', { className: 'dw-action-row' },
+            h('button', { type: 'button', className: 'dw-button dw-button--primary', disabled: busyAny, 'aria-busy': busy === 'answer' ? 'true' : undefined, onClick: function () { runAnswer() } }, busy === 'answer' ? t('action.working') : t('action.answerResume'))
+          )
+        ))
+      }
+
       if (task.status === 'review' && groups.secondary.indexOf('reject') !== -1 && openAction === 'reject') {
         actionChildren.push(h('div', { id: 'dsh-work-reject', className: 'dw-action-panel' },
           h('div', { className: 'dw-field' },
@@ -3013,6 +3103,7 @@ window.__ModuleLoader__.load({
           if (runFacts.length) runChildren.push(h('div', { className: 'dw-facts' }, ...runFacts))
           if (focusRun.error) runChildren.push(h('p', { className: 'dw-error-note' }, String(focusRun.error)))
           if (focusRun.reason) runChildren.push(h('p', { className: 'dw-error-note' }, String(focusRun.reason)))
+          if (focusRun.question && focusRun.question.text) runChildren.push(h('p', { className: 'dw-result-summary' }, String(focusRun.question.text)))
           if (focusRun.summary) runChildren.push(h('p', { className: 'dw-result-summary' }, String(focusRun.summary)))
         } else {
           runChildren.push(h('p', { className: 'dw-muted' }, t('detail.noRun')))
@@ -3651,6 +3742,9 @@ window.__ModuleLoader__.load({
       rejectTask: rejectTask,
       acceptTask: acceptTask,
       unblockTask: unblockTask,
+      buildAnswerBlockPayload: buildAnswerBlockPayload,
+      answerBlock: answerBlock,
+      latestBlockQuestion: latestBlockQuestion,
       cancelTask: cancelTask,
       runReview: runReview,
       buildSaveAgentPayload: buildSaveAgentPayload,

@@ -85,6 +85,30 @@ const WORKSPACE_SCHEMA = {
   },
 }
 
+const QUESTION_SCHEMA = {
+  type: 'object',
+  description: 'Optional structured question for a human: { text, options: [{ label, tradeoff }], recommended? }.',
+  additionalProperties: false,
+  properties: {
+    text: { type: 'string', description: 'Question text, 1..4000 characters after trimming.' },
+    options: {
+      type: 'array',
+      description: '1..10 choices. Each option has a short label and a cost/tradeoff.',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          label: { type: 'string', description: 'Short option label, 1..80 characters after trimming.' },
+          tradeoff: { type: 'string', description: 'Cost or tradeoff of this option, 1..400 characters after trimming.' },
+        },
+        required: ['label', 'tradeoff'],
+      },
+    },
+    recommended: { type: 'string', description: 'Optional recommended option label; must match one option.' },
+  },
+  required: ['text', 'options'],
+}
+
 const ARTIFACT_SCHEMA = {
   type: 'object',
   additionalProperties: false,
@@ -252,7 +276,7 @@ export function createWorkTools(options = {}) {
 
   const blockTool = {
     name: 'work_block',
-    description: 'Stop and ask a human for input. The task moves to blocked and the active lease ends; requires taskId, leaseToken and a reason.',
+    description: 'Stop and ask a human for input. The task moves to blocked and the active lease ends; requires taskId, leaseToken and a reason. Optionally pass a structured question with options and a recommended choice.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -260,6 +284,7 @@ export function createWorkTools(options = {}) {
         taskId: TASK_ID_PROPERTY,
         leaseToken: LEASE_TOKEN_PROPERTY,
         reason: { type: 'string', description: 'Why the task is blocked, 1..4000 characters after trimming.' },
+        question: QUESTION_SCHEMA,
       },
       required: ['taskId', 'leaseToken', 'reason'],
     },
@@ -268,7 +293,9 @@ export function createWorkTools(options = {}) {
       actorFromExec(exec)
       const input = requireArgs(args)
       const leaseToken = requireLeaseToken(input)
-      return service.blockTask(input.taskId, { runId: activeRunId(input.taskId), leaseToken, reason: input.reason })
+      const options = { runId: activeRunId(input.taskId), leaseToken, reason: input.reason }
+      if (input.question !== undefined) options.question = input.question
+      return service.blockTask(input.taskId, options)
     },
   }
 

@@ -10,7 +10,7 @@ Work Board Protocol v0.1: constants, validators, JSON Schemas, and a zero-depend
 |---|---|
 | `createReferenceBoard({ now?, defaultLeaseMs? })` | In-memory implementation of the Work Board adapter contract (task/run/lease/event state machine, dependencies, CAS, leasing). Methods are synchronous and safe to `await`. |
 | `WorkBoardError`, `isWorkBoardError` | Error type with string `.code` matching the spec's error table and a message. |
-| `validateActor`, `validateAssignee`, `validateWorkspace`, `validateResult`, `validateTask`, `validateRun`, `validateEvent`, `validateCreateInput`, `validateUpdateInput` | Pure shape validators returning `{ ok, errors: [{ path, message }] }`; they never throw on hostile input. |
+| `validateActor`, `validateAssignee`, `validateWorkspace`, `validateResult`, `validateTask`, `validateRun`, `validateEvent`, `validateCreateInput`, `validateUpdateInput`, `validateQuestion` | Pure shape validators returning `{ ok, errors: [{ path, message }] }`; they never throw on hostile input. |
 | `TASK_STATUSES`, `RUN_STATUSES`, `PRIORITIES`, `ACTOR_KINDS`, `ASSIGNEE_KINDS`, `EVENT_TYPES`, `RUN_EVENT_TYPES`, `ERROR_CODES`, `BOUNDS`, `DEFAULT_LEASE_MS`, `MIN_LEASE_TOKEN_LENGTH`, `EXPLICIT_TASK_ID_PATTERN`, `PROTOCOL_VERSION`, ... | Constants and documented bounds. |
 | `schemas/*.schema.json` | JSON Schema draft 2020-12 for actor, task, public run, event, create-task input, and update-task input. Exported as `@flyer103/work-board-protocol/schemas/<name>`. |
 

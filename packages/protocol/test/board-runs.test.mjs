@@ -406,6 +406,43 @@ test('blockTask and unblockTask follow blocked state rules', () => {
   assert.equal(reclaimed.task.status, 'in_progress')
 })
 
+test('blockTask stores an optional structured question on the run and event', () => {
+  const { board } = makeBoard()
+  const id = setupTask(board, { id: 'task_block_question' })
+  const claim = board.claimTask(id, { actor: AGENT_A })
+  const question = {
+    text: 'Which API should this use?',
+    options: [
+      { label: 'Keep REST', tradeoff: 'Smaller change, less flexible' },
+      { label: 'Switch to RPC', tradeoff: 'More work, clearer contract' },
+    ],
+    recommended: 'Keep REST',
+  }
+  expectError(() => board.blockTask(id, {
+    runId: claim.task.activeRunId,
+    leaseToken: claim.leaseToken,
+    reason: 'need a decision',
+    question: { text: 'Which API?', options: [] },
+  }), 'invalid_input')
+  expectError(() => board.blockTask(id, {
+    runId: claim.task.activeRunId,
+    leaseToken: claim.leaseToken,
+    reason: 'need a decision',
+    question: { ...question, recommended: 'Missing' },
+  }), 'invalid_input')
+  const blocked = board.blockTask(id, {
+    runId: claim.task.activeRunId,
+    leaseToken: claim.leaseToken,
+    reason: 'need a decision',
+    question,
+  })
+  assert.equal(blocked.task.status, 'blocked')
+  assert.deepEqual(blocked.runs[0].question, question)
+  assert.deepEqual(blocked.events.at(-1).data.question, question)
+  assert.equal(validateRun(blocked.runs[0]).ok, true)
+  assertPublicViewValid(blocked)
+})
+
 test('failTask returns task to open with lastError; re-claim clears result and lastError', () => {
   const { board, clock } = makeBoard()
   const id = setupTask(board, { id: 'task_fail' })

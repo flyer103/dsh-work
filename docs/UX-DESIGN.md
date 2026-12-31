@@ -58,7 +58,7 @@ The user can always see where they are: the page title and filter describe the b
 
 Default filter is **Active** (zh: **未结束**): `open`, `in_progress`, `review`, `blocked` — the work the user may need to act on. **Completed** contains `done`, `cancelled`. **All** shows all six lanes. The filter is a segmented control with live counts (computed from the state). Defaulting to Active is the main progressive-disclosure win: four lanes fit beside the inspector on a desktop window; Completed is still one click away.
 
-Lanes never wrap into a second row. They use a horizontally scrollable grid with a ~248px minimum lane width. With no inspector, Active fills the width; with the inspector, the board remains stable and scrolls if needed. On compact layouts the lanes stack vertically (each lane full width), so scanning is vertical like a list.
+Lanes never wrap into a second row. Active lanes appear in attention order: blocked, review, open, in progress. They use a horizontally scrollable grid with a ~248px minimum lane width. With no inspector, Active fills the width; with the inspector, columns keep that minimum width and the board scrolls horizontally instead of squeezing. On compact layouts the lanes stack vertically (each lane full width), so scanning is vertical like a list.
 
 Status counts appear only in lane headers and in the filter control. There are no decorative stat pills.
 
@@ -118,13 +118,13 @@ After a successful action the state and the open inspector refresh:
 5. **Run** — inside that collapsed section when a run exists: active/last run status, session id + Copy, attempts, error/block reason. Run id, lease expiry, and revision stay in the collapsed metadata. Run summary is shown only when it differs from the result summary. Multiple runs are shown compactly, newest first.
 6. **Activity** — a native `<details>` disclosure, collapsed by default, labelled with event count; event rows use the same human labels and concise summaries as today but are not in the way.
 
-The inspector body scrolls independently of the board. Opening or closing it does not change the order of lanes or cards. On widths below 1280px it overlays from the trailing edge (max 420px / 92vw) above a quiet scrim, with the same close/Escape behavior; it never squeezes the board into unreadable columns.
+The inspector body scrolls independently of the board. Opening or closing it does not change the order of lanes or cards. From 900px upward the inspector is a ~500px side pane with no scrim; the board keeps column minimum width and scrolls horizontally. Below 900px the inspector overlays as a full-width pane above a quiet scrim, with the same close/Escape behavior.
 
 ### 3.7 Visual system
 
 - Spacing: 8-point rhythm (4/8/12/16/24/32). Outer padding `clamp(16px, 2.5vw, 32px)`; lane gaps 16px; card padding 12px 14px; inspector padding 20px 22px.
-- Type: page title `1.75rem`/600; subtitle `0.875rem`; section eyebrow `0.6875rem` uppercase, letter-spacing .06em, secondary color; body `0.875rem`/1.5; card title `0.9375rem`/600; metadata `0.75rem`; monospace for ids. All sizes in rem; no fixed-height text controls.
-- Surfaces: use DSH theme tokens `--dsw-alias-bg-base / bg-layer-1 / bg-layer-2`, `--dsw-alias-border-l1/l2`, `--dsw-alias-label-primary/secondary/tertiary`, brand and state tokens, with fallback colors for standalone preview. No literal theme-breaking colors beyond fallbacks.
+- Type: page title `1.25rem`/600 on one header row with compact tabs and the New task button; body `0.875rem`/1.5; card title `0.9375rem`/600; metadata `0.75rem`; monospace for ids. All sizes in rem; no fixed-height text controls.
+- Surfaces: use DSH theme tokens `--dsw-alias-bg-base / bg-layer-1 / bg-layer-2`, `--dsw-alias-border-l1/l2`, `--dsw-alias-label-primary/secondary/tertiary`, brand and state tokens, with fallback colors for standalone preview. Lanes sit on a ~3% label-tinted surface; cards use a ~8% border and a very light shadow so light and dark themes keep the same hierarchy.
 - Controls: primary filled with brand token; secondary subtle/outlined; destructive text/danger; all buttons min-height 32px (36px in the sheet footer), focus-visible accent ring, hover and active states; disabled clearly muted with `aria-busy` while a request is pending.
 - Motion: short opacity/transform transitions only; `prefers-reduced-motion` disables them. No auto-scrolling or layout animation that moves the board while the user reads.
 - Density: no more than 3 live text sizes per row, always paired with the lane/status label so color is not the only signal.

@@ -506,10 +506,20 @@ export class WorkBoardService {
   getRunDeliveryBase(taskId) {
     if (!isNonEmptyString(taskId)) fail('invalid_input', 'taskId must be a non-empty string')
     const runs = Object.values(this._state.runs)
-      .filter((run) => run.taskId === taskId && run.status === 'completed')
+      .filter((run) => run.taskId === taskId && typeof run.deliveryBase === 'string' && run.deliveryBase.length > 0)
       .sort((a, b) => (a.startedAt - b.startedAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-    const run = runs.length > 0 ? runs[runs.length - 1] : null
-    return run && typeof run.deliveryBase === 'string' && run.deliveryBase.length > 0 ? run.deliveryBase : null
+    return runs.length > 0 ? runs[0].deliveryBase : null
+  }
+
+  rememberTaskWorkspace(taskId, workspace) {
+    if (!isNonEmptyString(taskId)) fail('invalid_input', 'taskId must be a non-empty string')
+    const task = this._requireTask(taskId)
+    const next = normalizeWorkspace(workspace)
+    if (!next) return task.workspace ? clone(task.workspace) : null
+    return this._mutate(() => {
+      task.workspace = { ...(isPlainObject(task.workspace) ? task.workspace : {}), ...next }
+      return clone(task.workspace)
+    })
   }
 
   attachReviewDelivery(reviewId, delivery) {

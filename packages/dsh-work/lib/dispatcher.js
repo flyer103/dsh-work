@@ -180,10 +180,13 @@ export function createDispatcher(options = {}) {
       runId = claimed.task.activeRunId
       task = claimed.task
     }
-    const captureTask = isNonEmptyString(cwd)
-      ? { ...task, workspace: { ...(task.workspace || {}), cwd } }
-      : task
-    await recordRunDeliveryBase({ service, task: captureTask, agents: [], runId })
+    if (isNonEmptyString(cwd) && typeof service.rememberTaskWorkspace === 'function') {
+      const workspace = { cwd }
+      if (isNonEmptyString(workspaceId)) workspace.workspaceId = workspaceId
+      service.rememberTaskWorkspace(taskId, workspace)
+      task = service.getTask(taskId).task
+    }
+    await recordRunDeliveryBase({ service, task, agents: [], runId })
     const text = buildWorkerPrompt({ task, runId, leaseToken, feedback })
     try {
       await promptSession(controller, {

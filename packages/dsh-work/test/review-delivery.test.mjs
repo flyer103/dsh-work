@@ -10,7 +10,7 @@ import { WorkBoardService } from '../lib/service.js'
 import { createExecutionService } from '../lib/execute.js'
 import { createReviewService } from '../lib/review.js'
 import { createFeedbackLoop } from '../lib/feedback.js'
-import { captureDeliveredRevision } from '../lib/delivery.js'
+import { captureDeliveredRevision, recordRunDeliveryBase } from '../lib/delivery.js'
 import { createHost } from '../lib/index.js'
 
 const HUMAN = { kind: 'human', id: 'human-1', name: 'Human One' }
@@ -735,4 +735,167 @@ test('unresolvable base on an old run records unavailable and does not reject', 
   assert.ok(String(reviews[0].error).toLowerCase().includes('delivery base'))
   assert.equal(board.service.getTask(task.id).task.status, 'review')
   assert.equal(board.service.getTask(task.id).events.some((event) => event.type === 'task.rejected'), false)
+})
+
+test('rework keeps the original delivery base so review still sees the first commits', async (t) => {
+  const root = tempDir(t)
+  const repo = initRepo(join(root, 'worker'))
+  const originalBase = commitFile(repo, 'README.md', 'base\n', 'base')
+  const board = createBoard(t)
+  const task = board.service.createTask({ title: 'Rework feature', workspace: { cwd: repo } }, { actor: HUMAN }).task
+  const first = board.service.claimTask(task.id, { actor: { kind: 'agent', id: 'agent:local-worker', name: 'Worker' } })
+  await recordRunDeliveryBase({ service: board.service, task: first.task, agents: [], runId: first.task.activeRunId })
+  commitFile(repo, 'feature.txt', DELIVERED_TOKEN + '\n', 'deliver feature')
+  board.service.completeTask(task.id, { runId: first.task.activeRunId, leaseToken: first.leaseToken, summary: 'feature' })
+  board.service.rejectTask(task.id, { actor: HUMAN, reason: 'needs a fix' })
+  const second = board.service.claimTask(task.id, { actor: { kind: 'agent', id: 'agent:local-worker', name: 'Worker' } })
+  await recordRunDeliveryBase({ service: board.service, task: second.task, agents: [], runId: second.task.activeRunId })
+  commitFile(repo, 'fix.txt', 'rework-fix-token\n', 'fix review')
+  board.service.completeTask(task.id, { runId: second.task.activeRunId, leaseToken: second.leaseToken, summary: 'fixed' })
+  assert.equal(board.service.getRunDeliveryBase(task.id), originalBase)
+  const captured = await captureDeliveredRevision({
+    task: board.service.getTask(task.id).task,
+    agents: [],
+    base: board.service.getRunDeliveryBase(task.id),
+  })
+  assert.equal(captured.ok, true)
+  assert.equal(captured.base, originalBase)
+  assert.ok(captured.patch.includes(DELIVERED_TOKEN))
+  assert.ok(captured.patch.includes('rework-fix-token'))
+})
+
+test('block resume deliver keeps the original base and is not an empty diff', async (t) => {
+  const root = tempDir(t)
+  const repo = initRepo(join(root, 'worker'))
+  const originalBase = commitFile(repo, 'README.md', 'base\n', 'base')
+  const board = createBoard(t)
+  const task = board.service.createTask({ title: 'Blocked feature', workspace: { cwd: repo } }, { actor: HUMAN }).task
+  const first = board.service.claimTask(task.id, { actor: { kind: 'agent', id: 'sess-block', name: 'Worker' } })
+  await recordRunDeliveryBase({ service: board.service, task: first.task, agents: [], runId: first.task.activeRunId })
+  commitFile(repo, 'feature.txt', DELIVERED_TOKEN + '\n', 'deliver feature')
+  board.service.blockTask(task.id, { runId: first.task.activeRunId, leaseToken: first.leaseToken, reason: 'need input' })
+  board.service.unblockTask(task.id, { actor: HUMAN })
+  const second = board.service.claimTask(task.id, { actor: { kind: 'agent', id: 'sess-block', name: 'Worker' } })
+  await recordRunDeliveryBase({ service: board.service, task: second.task, agents: [], runId: second.task.activeRunId })
+  board.service.completeTask(task.id, { runId: second.task.activeRunId, leaseToken: second.leaseToken, summary: 'delivered after resume' })
+  assert.equal(board.service.getRunDeliveryBase(task.id), originalBase)
+  const captured = await captureDeliveredRevision({
+    task: board.service.getTask(task.id).task,
+    agents: [],
+    base: board.service.getRunDeliveryBase(task.id),
+  })
+  assert.equal(captured.ok, true)
+  assert.ok(captured.patch.includes(DELIVERED_TOKEN))
+})
+
+test('empty base..HEAD with no uncommitted changes is unavailable', async (t) => {
+  const root = tempDir(t)
+  const repo = initRepo(join(root, 'worker'))
+  const head = commitFile(repo, 'README.md', 'base\n', 'base')
+  const captured = await captureDeliveredRevision({
+    task: { sessionId: 'agent:local-worker', workspace: { cwd: repo } },
+    agents: [{ id: 'local-worker', kind: 'local', cwd: repo }],
+    base: head,
+  })
+  assert.equal(captured.ok, false)
+  assert.ok(String(captured.reason).toLowerCase().includes('empty'))
+})
+
+test('uncommitted capture failure marks the delivery unavailable', async (t) => {
+  const root = tempDir(t)
+  const repo = initRepo(join(root, 'worker'))
+  const base = commitFile(repo, 'README.md', 'base\n', 'base')
+  commitFile(repo, 'feature.txt', DELIVERED_TOKEN + '\n', 'deliver feature')
+  writeFileSync(join(repo, 'dirty.txt'), 'uncommitted\n')
+  const captured = await captureDeliveredRevision({
+    task: { sessionId: 'agent:local-worker', workspace: { cwd: repo } },
+    agents: [{ id: 'local-worker', kind: 'local', cwd: repo }],
+    base,
+    async runLocalGit(cwd, args) {
+      if (args[0] === 'status' || (args[0] === 'diff' && args.includes('HEAD') && !args.includes('--stat'))) {
+        const error = new Error('git status timed out')
+        error.code = 'ETIMEDOUT'
+        throw error
+      }
+      return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+    },
+  })
+  assert.equal(captured.ok, false)
+  assert.equal(captured.patch, null)
+  assert.ok(String(captured.reason).length > 0)
+})
+
+test('git probe timeout in a subdirectory is unavailable rather than non-git', async (t) => {
+  const root = tempDir(t)
+  const repo = initRepo(join(root, 'worker'))
+  const base = commitFile(repo, 'README.md', 'base\n', 'base')
+  const subdir = join(repo, 'pkg')
+  mkdirSync(subdir)
+  const captured = await captureDeliveredRevision({
+    task: { sessionId: 'sess-sub', workspace: { cwd: subdir } },
+    agents: [],
+    base,
+    async runLocalGit() {
+      const error = new Error('git rev-parse timed out')
+      error.code = 'ETIMEDOUT'
+      throw error
+    },
+  })
+  assert.equal(captured.kind, 'git')
+  assert.equal(captured.ok, false)
+  assert.ok(String(captured.reason).toLowerCase().includes('timed out') || String(captured.reason).toLowerCase().includes('could not read'))
+})
+
+test('deleted git workspace with a recorded base is unavailable and does not reject', async (t) => {
+  const root = tempDir(t)
+  const repo = initRepo(join(root, 'worker'))
+  const base = commitFile(repo, 'README.md', 'base\n', 'base')
+  commitFile(repo, 'feature.txt', DELIVERED_TOKEN + '\n', 'deliver feature')
+  const board = createBoard(t)
+  let spawnedReview = false
+  const review = createReviewService({
+    service: board.service,
+    agents: [{
+      id: 'local-reviewer',
+      name: 'Local Reviewer',
+      kind: 'local',
+      command: process.execPath,
+      args: ['-e', markerScript('REVIEW_VERDICT: fail\nREVIEW_SUMMARY: should not run\n')],
+      timeoutSeconds: 10,
+    }],
+    now: () => board.clock.now,
+    spawnFn() {
+      spawnedReview = true
+      throw new Error('reviewer should not spawn')
+    },
+  })
+  t.after(() => review.dispose())
+  const task = board.service.createTask({ title: 'Deleted repo', workspace: { cwd: repo } }, { actor: HUMAN }).task
+  const claimed = board.service.claimTask(task.id, { actor: { kind: 'agent', id: 'agent:local-worker', name: 'Worker' } })
+  board.service.setRunDeliveryBase(claimed.task.activeRunId, base)
+  board.service.completeTask(task.id, { runId: claimed.task.activeRunId, leaseToken: claimed.leaseToken, summary: 'done' })
+  rmSync(repo, { recursive: true, force: true })
+  review.startReview(task.id, { trigger: 'manual' })
+  await review.whenIdle()
+  assert.equal(spawnedReview, false)
+  const reviews = board.service.getReviews(task.id)
+  assert.equal(reviews[0].status, 'unavailable')
+  assert.equal(reviews[0].verdict, 'unavailable')
+  assert.equal(board.service.getTask(task.id).task.status, 'review')
+  assert.equal(board.service.getTask(task.id).events.some((event) => event.type === 'task.rejected'), false)
+})
+
+test('untracked files are listed in the delivered patch', async (t) => {
+  const root = tempDir(t)
+  const repo = initRepo(join(root, 'worker'))
+  const base = commitFile(repo, 'README.md', 'base\n', 'base')
+  writeFileSync(join(repo, 'notes.txt'), 'untracked-note-token\n')
+  const captured = await captureDeliveredRevision({
+    task: { sessionId: 'agent:local-worker', workspace: { cwd: repo } },
+    agents: [{ id: 'local-worker', kind: 'local', cwd: repo }],
+    base,
+  })
+  assert.equal(captured.ok, true)
+  assert.ok(captured.patch.includes('notes.txt'))
+  assert.ok(captured.patch.includes('untracked-note-token'))
 })

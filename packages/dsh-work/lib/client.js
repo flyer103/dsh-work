@@ -110,6 +110,7 @@ window.__ModuleLoader__.load({
         session: 'Session',
         selected: 'Selected',
         accessible: '{title}. {status}. Priority: {priority}',
+        attemptN: 'Attempt {n}',
       },
       assignee: {
         unassigned: 'Unassigned',
@@ -184,6 +185,8 @@ window.__ModuleLoader__.load({
         activity: 'Activity',
         activitySummary: 'Activity, {count} events',
         noActions: 'No actions are available in this state.',
+        showMore: 'Show more',
+        showLess: 'Show less',
       },
       run: {
         status: {
@@ -460,6 +463,7 @@ window.__ModuleLoader__.load({
         session: '会话',
         selected: '已选中',
         accessible: '{title}。{status}。优先级：{priority}',
+        attemptN: '第 {n} 次尝试',
       },
       assignee: {
         unassigned: '未分配',
@@ -534,6 +538,8 @@ window.__ModuleLoader__.load({
         activity: '活动记录',
         activitySummary: '活动记录，{count} 条事件',
         noActions: '当前状态没有可执行的操作。',
+        showMore: '展开',
+        showLess: '收起',
       },
       run: {
         status: {
@@ -848,6 +854,8 @@ window.__ModuleLoader__.load({
       .dw-card-meta { display: flex; flex-direction: column; gap: .125rem; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .75rem; line-height: 1.45; }
       .dw-card-meta-item { overflow-wrap: anywhere; }
       .dw-card-flag { color: var(--dsw-alias-brand-primary, #4b63d8); font-size: .6875rem; font-weight: 600; line-height: 1.4; }
+      .dw-card-attempt { color: var(--dsw-alias-label-secondary, #68707c); font-size: .6875rem; font-weight: 600; line-height: 1.4; }
+      .dw-card-snippet { display: block; overflow: hidden; color: var(--dsw-alias-label-secondary, #68707c); font-size: .75rem; line-height: 1.45; white-space: nowrap; text-overflow: ellipsis; }
       .dw-priority { display: inline-flex; align-items: center; align-self: flex-start; padding: .0625rem .4375rem; border: 1px solid transparent; border-radius: 999px; font-size: .6875rem; font-weight: 600; line-height: 1.6; white-space: nowrap; }
       .dw-priority--low { color: var(--dsw-alias-label-tertiary, #8a919c); background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.12)); }
       .dw-priority--normal { color: var(--dsw-alias-label-secondary, #68707c); background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.12)); border-color: var(--dsw-alias-border-l1, rgba(127,135,148,.18)); }
@@ -874,7 +882,7 @@ window.__ModuleLoader__.load({
       .dw-fact { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .5rem; font-size: .8125rem; line-height: 1.5; }
       .dw-fact-label { flex: none; min-width: 5rem; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .75rem; }
       .dw-fact-value { min-width: 0; overflow-wrap: anywhere; color: var(--dsw-alias-label-primary, #20242a); }
-      .dw-description { margin: 0; color: var(--dsw-alias-label-primary, #20242a); font-size: .875rem; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .dw-description { margin: 0; color: var(--dsw-alias-label-primary, #20242a); font-size: .875rem; line-height: 1.65; overflow-wrap: anywhere; }
       .dw-error-note { margin: .5rem 0 0; padding: .5rem .625rem; color: var(--dsw-alias-state-error-primary, #c83c3c); background: rgba(200,60,60,.1); border-radius: .5rem; font-size: .8125rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
       .dw-session-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .375rem; }
       .dw-session-id { flex: 1 1 9rem; min-width: 0; padding: .3125rem .5rem; background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.08)); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.18)); border-radius: .4375rem; overflow-wrap: anywhere; }
@@ -905,8 +913,8 @@ window.__ModuleLoader__.load({
       .dw-run-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .375rem; }
       .dw-run-id { color: var(--dsw-alias-label-primary, #20242a); overflow-wrap: anywhere; }
       .dw-run-meta { margin-top: .25rem; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .6875rem; line-height: 1.5; overflow-wrap: anywhere; }
-      .dw-run-note { margin-top: .25rem; color: var(--dsw-alias-label-secondary, #68707c); font-size: .75rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
-      .dw-result-summary { margin: 0; color: var(--dsw-alias-label-primary, #20242a); font-size: .875rem; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .dw-run-note { margin-top: .25rem; color: var(--dsw-alias-label-secondary, #68707c); font-size: .75rem; line-height: 1.55; overflow-wrap: anywhere; }
+      .dw-result-summary { margin: 0; color: var(--dsw-alias-label-primary, #20242a); font-size: .875rem; line-height: 1.65; overflow-wrap: anywhere; }
       .dw-result-block { margin-top: .625rem; }
       .dw-result-label { margin: 0 0 .25rem; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .75rem; font-weight: 600; line-height: 1.4; }
       .dw-result-item { color: var(--dsw-alias-label-secondary, #68707c); font-size: .8125rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -933,7 +941,28 @@ window.__ModuleLoader__.load({
       .dw-review-env { color: var(--dsw-alias-label-secondary, #68707c); background: var(--dsw-alias-bg-layer-1, #fff); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.16)); border-radius: 999px; padding: .0625rem .375rem; font-size: .6875rem; white-space: nowrap; }
       .dw-review-verdict { color: var(--dsw-alias-label-secondary, #68707c); font-size: .75rem; font-weight: 600; }
       .dw-review-meta { color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .6875rem; }
-      .dw-review-summary { margin: 0; color: var(--dsw-alias-label-primary, #20242a); font-size: .8125rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .dw-review-summary { margin: 0; color: var(--dsw-alias-label-primary, #20242a); font-size: .8125rem; line-height: 1.5; overflow-wrap: anywhere; }
+      .dw-md { color: inherit; font-size: inherit; line-height: inherit; overflow-wrap: anywhere; }
+      .dw-md-p { margin: 0 0 .625rem; }
+      .dw-md-p:last-child, .dw-md > :last-child { margin-bottom: 0; }
+      .dw-md-h { margin: .75rem 0 .375rem; color: var(--dsw-alias-label-primary, #20242a); font-weight: 650; line-height: 1.4; }
+      .dw-md-h:first-child { margin-top: 0; }
+      .dw-md-h1 { font-size: 1.0625rem; }
+      .dw-md-h2 { font-size: 1rem; }
+      .dw-md-h3, .dw-md-h4, .dw-md-h5, .dw-md-h6 { font-size: .9375rem; }
+      .dw-md-list { margin: 0 0 .625rem; padding-left: 1.25rem; }
+      .dw-md-list .dw-md-list { margin: .25rem 0 0; }
+      .dw-md-list li { margin: .125rem 0; }
+      .dw-md-code { padding: .0625rem .3125rem; border-radius: .25rem; background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.12)); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .8125em; }
+      .dw-md-pre { margin: 0 0 .625rem; padding: .625rem .75rem; overflow: auto; background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.08)); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.16)); border-radius: .5rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .75rem; line-height: 1.55; white-space: pre; }
+      .dw-md-quote { margin: 0 0 .625rem; padding: .125rem 0 .125rem .75rem; border-left: 3px solid var(--dsw-alias-border-l2, rgba(127,135,148,.36)); color: var(--dsw-alias-label-secondary, #68707c); }
+      .dw-md-link { color: var(--dsw-alias-brand-primary, #4b63d8); text-underline-offset: .12em; }
+      .dw-md-link:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary, #4b63d8); outline-offset: 2px; border-radius: .2rem; }
+      .dw-collapse { display: flex; flex-direction: column; align-items: stretch; gap: .375rem; min-width: 0; }
+      .dw-collapse-body { min-width: 0; }
+      .dw-collapse--clamped .dw-collapse-body { max-height: calc(1.65em * 12); overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, #000 78%, transparent); mask-image: linear-gradient(to bottom, #000 78%, transparent); }
+      .dw-collapse-toggle { align-self: flex-start; }
+      .dw-evidence-list { display: flex; flex-direction: column; gap: .375rem; margin: 0; padding-left: 1.25rem; }
       .dw-review-output { color: var(--dsw-alias-label-secondary, #68707c); font-size: .75rem; }
       .dw-review-output summary { cursor: pointer; }
       .dw-review-pre { margin: .375rem 0 0; padding: .5rem; max-height: 16rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--dsw-alias-bg-layer-1, #fff); border-radius: .5rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .6875rem; }
@@ -1611,6 +1640,295 @@ window.__ModuleLoader__.load({
         try { return data.runId + ' ' + JSON.stringify(rest) } catch (error) { return data.runId }
       }
       try { return JSON.stringify(data) } catch (error) { return '' }
+    }
+
+    function isSafeHttpUrl(url) {
+      if (typeof url !== 'string') return false
+      const trimmed = url.trim()
+      if (!trimmed || trimmed.length > 2000) return false
+      if (/[\s<>"'`\\]/.test(trimmed)) return false
+      for (let i = 0; i < trimmed.length; i += 1) {
+        if (trimmed.charCodeAt(i) < 32) return false
+      }
+      const lower = trimmed.toLowerCase()
+      if (lower.indexOf('http://') !== 0 && lower.indexOf('https://') !== 0) return false
+      try {
+        const parsed = new URL(trimmed)
+        return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+      } catch (error) {
+        return false
+      }
+    }
+
+    function renderInlineMarkdown(text) {
+      const source = String(text || '')
+      const nodes = []
+      let i = 0
+      let buffer = ''
+      function flush() {
+        if (!buffer) return
+        nodes.push(buffer)
+        buffer = ''
+      }
+      while (i < source.length) {
+        const ch = source.charAt(i)
+        if (ch === '`') {
+          let ticks = 1
+          while (source.charAt(i + ticks) === '`') ticks += 1
+          const marker = '`'.repeat(ticks)
+          const close = source.indexOf(marker, i + ticks)
+          if (close !== -1) {
+            flush()
+            nodes.push(h('code', { className: 'dw-md-code' }, source.slice(i + ticks, close)))
+            i = close + ticks
+            continue
+          }
+        }
+        if (ch === '[' && source.charAt(i - 1) !== '!') {
+          const closeLabel = source.indexOf(']', i + 1)
+          if (closeLabel !== -1 && source.charAt(closeLabel + 1) === '(') {
+            const closeUrl = source.indexOf(')', closeLabel + 2)
+            if (closeUrl !== -1) {
+              const label = source.slice(i + 1, closeLabel)
+              let href = source.slice(closeLabel + 2, closeUrl).trim()
+              const space = href.search(/\s/)
+              if (space !== -1) href = href.slice(0, space)
+              if (isSafeHttpUrl(href)) {
+                flush()
+                nodes.push(h.apply(null, ['a', {
+                  href: href,
+                  target: '_blank',
+                  rel: 'noopener noreferrer',
+                  className: 'dw-md-link',
+                }].concat(renderInlineMarkdown(label))))
+                i = closeUrl + 1
+                continue
+              }
+            }
+          }
+        }
+        if ((ch === '*' || ch === '_') && source.charAt(i + 1) === ch) {
+          const marker = ch + ch
+          const close = source.indexOf(marker, i + 2)
+          if (close !== -1 && close > i + 2) {
+            flush()
+            nodes.push(h.apply(null, ['strong', null].concat(renderInlineMarkdown(source.slice(i + 2, close)))))
+            i = close + 2
+            continue
+          }
+        }
+        if ((ch === '*' || ch === '_') && source.charAt(i + 1) !== ' ' && source.charAt(i + 1) !== ch) {
+          const close = source.indexOf(ch, i + 1)
+          if (close !== -1 && close > i + 1 && source.charAt(close - 1) !== ' ') {
+            flush()
+            nodes.push(h.apply(null, ['em', null].concat(renderInlineMarkdown(source.slice(i + 1, close)))))
+            i = close + 1
+            continue
+          }
+        }
+        buffer += ch
+        i += 1
+      }
+      flush()
+      return nodes
+    }
+
+    function markdownFence(line) {
+      const match = String(line || '').match(/^ {0,3}(```+|~~~+)(.*)$/)
+      if (!match) return null
+      return { marker: match[1].charAt(0), size: match[1].length, info: match[2] }
+    }
+
+    function markdownHeading(line) {
+      const match = String(line || '').match(/^ {0,3}(#{1,6})\s+(.*?)(?:\s+#+\s*)?$/)
+      if (!match) return null
+      return { level: match[1].length, text: match[2] }
+    }
+
+    function markdownQuote(line) {
+      const match = String(line || '').match(/^ {0,3}>\s?(.*)$/)
+      return match ? match[1] : null
+    }
+
+    function markdownListItem(line) {
+      const match = String(line || '').match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/)
+      if (!match) return null
+      const indent = match[1].replace(/\t/g, '  ').length
+      const ordered = /^\d/.test(match[2])
+      return { indent: indent, ordered: ordered, text: match[3] }
+    }
+
+    function isMarkdownBlockStart(line) {
+      return !!(markdownFence(line) || markdownHeading(line) || markdownQuote(line) !== null || markdownListItem(line))
+    }
+
+    function renderMarkdownBlocks(lines) {
+      const blocks = []
+      let i = 0
+      while (i < lines.length) {
+        const line = lines[i]
+        if (/^\s*$/.test(line)) {
+          i += 1
+          continue
+        }
+        const fence = markdownFence(line)
+        if (fence) {
+          const body = []
+          i += 1
+          while (i < lines.length) {
+            const close = markdownFence(lines[i])
+            if (close && close.marker === fence.marker && close.size >= fence.size && /^\s*$/.test(close.info)) break
+            body.push(lines[i])
+            i += 1
+          }
+          if (i < lines.length) i += 1
+          blocks.push(h('pre', { className: 'dw-md-pre' }, h('code', null, body.join('\n'))))
+          continue
+        }
+        const heading = markdownHeading(line)
+        if (heading) {
+          const tag = 'h' + heading.level
+          blocks.push(h.apply(null, [tag, { className: 'dw-md-h dw-md-h' + heading.level }].concat(renderInlineMarkdown(heading.text))))
+          i += 1
+          continue
+        }
+        if (markdownQuote(line) !== null) {
+          const quoted = []
+          while (i < lines.length && markdownQuote(lines[i]) !== null) {
+            quoted.push(markdownQuote(lines[i]))
+            i += 1
+          }
+          blocks.push(h.apply(null, ['blockquote', { className: 'dw-md-quote' }].concat(renderMarkdownBlocks(quoted))))
+          continue
+        }
+        const firstItem = markdownListItem(line)
+        if (firstItem && firstItem.indent < 2) {
+          const ordered = firstItem.ordered
+          const items = []
+          while (i < lines.length) {
+            if (/^\s*$/.test(lines[i])) {
+              const next = i + 1 < lines.length ? markdownListItem(lines[i + 1]) : null
+              if (!next) break
+              i += 1
+              continue
+            }
+            const item = markdownListItem(lines[i])
+            if (!item) break
+            if (item.indent >= 2) {
+              if (!items.length) break
+              const nestedOrdered = item.ordered
+              const nested = []
+              while (i < lines.length) {
+                const child = markdownListItem(lines[i])
+                if (!child || child.indent < 2) break
+                nested.push(h.apply(null, ['li', null].concat(renderInlineMarkdown(child.text))))
+                i += 1
+              }
+              const last = items[items.length - 1]
+              last.nested = h.apply(null, [nestedOrdered ? 'ol' : 'ul', { className: 'dw-md-list' }].concat(nested))
+              continue
+            }
+            if (item.ordered !== ordered) break
+            items.push({ text: item.text, nested: null })
+            i += 1
+          }
+          const listChildren = items.map(function (item, index) {
+            const children = renderInlineMarkdown(item.text)
+            if (item.nested) children.push(item.nested)
+            return h.apply(null, ['li', { key: 'item-' + index }].concat(children))
+          })
+          blocks.push(h.apply(null, [ordered ? 'ol' : 'ul', { className: 'dw-md-list' }].concat(listChildren)))
+          continue
+        }
+        const para = [line]
+        i += 1
+        while (i < lines.length && !/^\s*$/.test(lines[i]) && !isMarkdownBlockStart(lines[i])) {
+          para.push(lines[i])
+          i += 1
+        }
+        blocks.push(h.apply(null, ['p', { className: 'dw-md-p' }].concat(renderInlineMarkdown(para.join(' ')))))
+      }
+      return blocks
+    }
+
+    function renderMarkdown(source) {
+      const text = source == null ? '' : String(source).replace(/\r\n/g, '\n').replace(/\r/g, '\n')
+      if (!text) return []
+      return renderMarkdownBlocks(text.split('\n'))
+    }
+
+    function MarkdownView(props) {
+      const source = props && props.source != null ? String(props.source) : ''
+      const nodes = renderMarkdown(source)
+      const className = 'dw-md' + (props && props.className ? ' ' + props.className : '')
+      return h.apply(null, ['div', { className: className }].concat(nodes))
+    }
+
+    function firstContentLine(text) {
+      const lines = String(text || '').split(/\r?\n/)
+      let inFence = false
+      for (let i = 0; i < lines.length; i += 1) {
+        let line = lines[i].replace(/^\s+|\s+$/g, '')
+        if (/^(```+|~~~+)/.test(line)) {
+          inFence = !inFence
+          continue
+        }
+        if (inFence || !line) continue
+        line = line.replace(/^#{1,6}\s+/, '').replace(/^>\s?/, '').replace(/^[-*+]\s+/, '').replace(/^\d+[.)]\s+/, '')
+        line = line.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1').replace(/`+/g, '').replace(/[*_]{1,2}/g, '')
+        line = line.replace(/^\s+|\s+$/g, '')
+        if (line) return line
+      }
+      return ''
+    }
+
+    function cardSnippet(task) {
+      if (!task || typeof task !== 'object') return ''
+      if (task.status === 'blocked' && typeof task.lastError === 'string' && task.lastError) return firstContentLine(task.lastError)
+      const result = task.result && typeof task.result === 'object' ? task.result : null
+      if (result && typeof result.rejectionReason === 'string' && result.rejectionReason) return firstContentLine(result.rejectionReason)
+      if (result && typeof result.summary === 'string' && result.summary) return firstContentLine(result.summary)
+      if (typeof task.lastError === 'string' && task.lastError) return firstContentLine(task.lastError)
+      return ''
+    }
+
+    function isLongSection(source, limit) {
+      const maxLines = typeof limit === 'number' && limit > 0 ? limit : 12
+      const text = source == null ? '' : String(source)
+      if (!text) return false
+      const lines = text.split(/\n/)
+      if (lines.length > maxLines) return true
+      let visual = 0
+      for (let i = 0; i < lines.length; i += 1) {
+        const line = lines[i]
+        const width = /[\u3400-\u9fff]/.test(line) ? 28 : 64
+        visual += Math.max(1, Math.ceil(Math.max(line.length, 1) / width))
+        if (visual > maxLines) return true
+      }
+      return false
+    }
+
+    function CollapsibleBlock(props) {
+      const t = props && typeof props.t === 'function' ? props.t : defaultT
+      const [expanded, setExpanded] = React.useState(false)
+      const long = !!(props && props.long)
+      const collapsed = long && !expanded
+      return h('div', { className: 'dw-collapse' + (collapsed ? ' dw-collapse--clamped' : '') },
+        h('div', { className: 'dw-collapse-body' }, props ? props.children : null),
+        long ? h('button', {
+          type: 'button',
+          className: 'dw-button dw-button--quiet dw-button--small dw-collapse-toggle',
+          'aria-expanded': expanded ? 'true' : 'false',
+          onClick: function () { setExpanded(!expanded) },
+        }, expanded ? t('detail.showLess') : t('detail.showMore')) : null
+      )
+    }
+
+    function MarkdownSection(props) {
+      const source = props && props.source != null ? String(props.source) : ''
+      return h(CollapsibleBlock, { t: props && props.t, long: isLongSection(source) },
+        h(MarkdownView, { source: source, className: props && props.className })
+      )
     }
 
     function workspaceOptionValue(workspace) {
@@ -2436,11 +2754,15 @@ window.__ModuleLoader__.load({
       const kind = normalizeAssigneeKind(task.assignee)
       const hasAssignee = kind !== 'unassigned' && !!task.assignee
       const assigneeText = hasAssignee ? formatAssignee(task.assignee, t) : ''
+      const attempts = typeof task.attempts === 'number' && task.attempts > 1 ? task.attempts : 0
+      const snippet = cardSnippet(task)
       const ariaLabel = t('card.accessible')
         .replace('{title}', title)
         .replace('{status}', statusLabel)
         .replace('{priority}', t('priority.' + priority))
+        + (attempts ? ' · ' + t('card.attemptN').replace('{n}', String(attempts)) : '')
         + (hasAssignee ? ' · ' + t('card.assignee') + ': ' + assigneeText : '')
+        + (snippet ? ' · ' + snippet : '')
       return h('button', {
         type: 'button',
         className: 'dw-card' + (props.selected ? ' dw-card--selected' : ''),
@@ -2450,9 +2772,12 @@ window.__ModuleLoader__.load({
       },
         h('span', { className: 'dw-card-title' }, title),
         h('span', { className: 'dw-card-row' },
+          h('span', { className: 'dw-status' }, statusLabel),
           h('span', { className: 'dw-priority dw-priority--' + priority }, t('priority.' + priority)),
+          attempts ? h('span', { className: 'dw-card-attempt' }, t('card.attemptN').replace('{n}', String(attempts))) : null,
           props.selected ? h('span', { className: 'dw-card-flag' }, t('card.selected')) : null
         ),
+        snippet ? h('span', { className: 'dw-card-snippet' }, snippet) : null,
         hasAssignee ? h('span', { className: 'dw-card-meta' },
           h('span', { className: 'dw-card-meta-item' }, t('card.assignee') + ': ' + assigneeText)
         ) : null
@@ -2980,7 +3305,7 @@ window.__ModuleLoader__.load({
       ].filter(Boolean)
       bodyChildren.push(h('section', { className: 'dw-section' },
         h('h3', { className: 'dw-section-title' }, t('detail.description')),
-        task.description ? h('p', { className: 'dw-description' }, String(task.description)) : h('p', { className: 'dw-muted' }, t('detail.noDescription')),
+        task.description ? h(MarkdownSection, { t: t, source: task.description, className: 'dw-description' }) : h('p', { className: 'dw-muted' }, t('detail.noDescription')),
         renderFacts(metaFacts)
       ))
 
@@ -3013,7 +3338,7 @@ window.__ModuleLoader__.load({
           if (runFacts.length) runChildren.push(h('div', { className: 'dw-facts' }, ...runFacts))
           if (focusRun.error) runChildren.push(h('p', { className: 'dw-error-note' }, String(focusRun.error)))
           if (focusRun.reason) runChildren.push(h('p', { className: 'dw-error-note' }, String(focusRun.reason)))
-          if (focusRun.summary) runChildren.push(h('p', { className: 'dw-result-summary' }, String(focusRun.summary)))
+          if (focusRun.summary) runChildren.push(h(MarkdownSection, { t: t, source: focusRun.summary, className: 'dw-result-summary' }))
         } else {
           runChildren.push(h('p', { className: 'dw-muted' }, t('detail.noRun')))
         }
@@ -3037,7 +3362,9 @@ window.__ModuleLoader__.load({
                   h('span', { className: 'dw-run-status dw-run-status--' + status }, runStatusLabel(status, t))
                 ),
                 metaParts.length ? h('div', { className: 'dw-run-meta' }, metaParts.join(' · ')) : null,
-                note ? h('div', { className: 'dw-run-note' }, String(note)) : null
+                note ? (run && run.summary && String(note) === String(run.summary)
+                  ? h(MarkdownView, { source: run.summary, className: 'dw-run-note' })
+                  : h('div', { className: 'dw-run-note' }, String(note))) : null
               )
             }))
           ))
@@ -3051,7 +3378,7 @@ window.__ModuleLoader__.load({
       const result = isObject(task.result) ? task.result : null
       if (result) {
         const resultChildren = []
-        if (result.summary) resultChildren.push(h('p', { className: 'dw-result-summary' }, String(result.summary)))
+        if (result.summary) resultChildren.push(h(MarkdownSection, { t: t, source: result.summary, className: 'dw-result-summary' }))
         const resultFacts = [
           result.completedAt ? renderFact(t('detail.completed'), formatTimestamp(result.completedAt)) : null,
           result.acceptedAt ? renderFact(t('detail.acceptedAt'), formatTimestamp(result.acceptedAt)) : null,
@@ -3062,7 +3389,9 @@ window.__ModuleLoader__.load({
         resultChildren.push(h('div', { className: 'dw-result-block' },
           h('p', { className: 'dw-result-label' }, t('detail.evidence')),
           Array.isArray(result.evidence) && result.evidence.length
-            ? h('ul', { className: 'dw-list' }, result.evidence.map(function (item, index) { return h('li', { key: 'evidence-' + index, className: 'dw-result-item' }, String(item)) }))
+            ? h(CollapsibleBlock, { t: t, long: result.evidence.length > 12 || isLongSection(result.evidence.join('\n')) },
+              h('ul', { className: 'dw-evidence-list' }, result.evidence.map(function (item, index) { return h('li', { key: 'evidence-' + index, className: 'dw-result-item' }, String(item)) }))
+            )
             : h('p', { className: 'dw-muted' }, t('detail.noEvidence'))
         ))
         resultChildren.push(h('div', { className: 'dw-result-block' },
@@ -3143,11 +3472,13 @@ window.__ModuleLoader__.load({
                 verdict ? h('span', { className: 'dw-review-verdict' }, t('review.verdict.' + verdict)) : null
               ),
               meta ? h('div', { className: 'dw-review-meta' }, meta) : null,
-              review && review.summary ? h('p', { className: 'dw-review-summary' }, String(review.summary)) : null,
+              review && review.summary ? h(MarkdownSection, { t: t, source: review.summary, className: 'dw-review-summary' }) : null,
               review && review.error ? h('p', { className: 'dw-error-note' }, String(review.error)) : null,
               review && review.output ? h('details', { className: 'dw-review-output' },
                 h('summary', null, t('review.output')),
-                h('pre', { className: 'dw-review-pre' }, String(review.output))
+                h(CollapsibleBlock, { t: t, long: isLongSection(review.output) },
+                  h('pre', { className: 'dw-review-pre' }, String(review.output))
+                )
               ) : null
             )
           })))
@@ -3178,12 +3509,14 @@ window.__ModuleLoader__.load({
                 h('span', { className: 'dw-run-status dw-run-status--' + status }, t('execution.status.' + status))
               ),
               h('div', { className: 'dw-review-meta' }, metaParts.join(' · ')),
-              execution && execution.summary ? h('p', { className: 'dw-review-summary' }, String(execution.summary)) : null,
+              execution && execution.summary ? h(MarkdownSection, { t: t, source: execution.summary, className: 'dw-review-summary' }) : null,
               execution && execution.reason ? h('p', { className: 'dw-error-note' }, String(execution.reason)) : null,
               execution && execution.error ? h('p', { className: 'dw-error-note' }, String(execution.error)) : null,
               execution && execution.output ? h('details', { className: 'dw-review-output' },
                 h('summary', null, t('execution.output')),
-                h('pre', { className: 'dw-review-pre' }, String(execution.output))
+                h(CollapsibleBlock, { t: t, long: isLongSection(execution.output) },
+                  h('pre', { className: 'dw-review-pre' }, String(execution.output))
+                )
               ) : null
             )
           }))
@@ -3203,13 +3536,16 @@ window.__ModuleLoader__.load({
           const eventType = event && typeof event.type === 'string' ? event.type : ''
           const seqText = event && event.seq !== undefined ? '#' + String(event.seq) : ''
           const actorText = event && event.actor ? formatActor(event.actor, t) : ''
+          const commentBody = eventType === 'task.commented' && event && event.data && typeof event.data.body === 'string' ? event.data.body : ''
           return h('li', { key: event && event.id ? String(event.id) : 'event-' + index, className: 'dw-event' },
             h('div', { className: 'dw-event-head' },
               h('span', { className: 'dw-event-type' }, eventType ? t('event.' + eventType) : ''),
               h('span', { className: 'dw-event-time' }, event ? formatTimestamp(event.at) : '')
             ),
             h('div', { className: 'dw-event-meta' }, [seqText, actorText].filter(Boolean).join(' · ')),
-            dataText ? h('div', { className: 'dw-event-data' }, dataText) : null
+            commentBody
+              ? h(MarkdownSection, { t: t, source: commentBody, className: 'dw-event-data' })
+              : (dataText ? h('div', { className: 'dw-event-data' }, dataText) : null)
           )
         })))
       }
@@ -3698,6 +4034,14 @@ window.__ModuleLoader__.load({
       formatWorkspace: formatWorkspace,
       formatArtifact: formatArtifact,
       summarizeEventData: summarizeEventData,
+      isSafeHttpUrl: isSafeHttpUrl,
+      renderMarkdown: renderMarkdown,
+      firstContentLine: firstContentLine,
+      cardSnippet: cardSnippet,
+      isLongSection: isLongSection,
+      MarkdownView: MarkdownView,
+      CollapsibleBlock: CollapsibleBlock,
+      MarkdownSection: MarkdownSection,
       workspaceOptionValue: workspaceOptionValue,
       toTaskWorkspace: toTaskWorkspace,
       compareTasks: compareTasks,

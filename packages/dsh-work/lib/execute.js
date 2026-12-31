@@ -1,5 +1,6 @@
 import { WorkBoardError, errorMessage } from './errors.js'
 import { spawnAgentProcess, resolveAgentCwd, createLineBuffer, DEFAULT_REVIEW_TIMEOUT_SECONDS } from './review.js'
+import { recordRunDeliveryBase } from './delivery.js'
 
 export const EXECUTION_OUTPUT_MAX = 20000
 export const EXECUTION_SUMMARY_MAX = 20000
@@ -127,6 +128,7 @@ export function createExecutionService(options = {}) {
     ? Math.max(1, Math.floor(opts.heartbeatMs))
     : Math.max(EXECUTION_HEARTBEAT_MIN_MS, Math.floor(leaseMs / 3))
   const active = new Map()
+  const starting = new Map()
   const pending = new Set()
 
   for (const record of service.listExecutions()) {
@@ -318,25 +320,61 @@ export function createExecutionService(options = {}) {
     let record
     try {
       record = service.addExecution({ taskId: input.taskId, runId, agentId: agent.id, agentName: agent.name, kind: agent.kind })
-      launch(record, agent, task, { leaseToken: claimed.leaseToken }, input.feedback)
     } catch (error) {
       try {
         service.failTask(input.taskId, { runId, leaseToken: claimed.leaseToken, error: bound(errorMessage(error), EXECUTION_ERROR_MAX) })
       } catch {
       }
-      if (record && record.id) {
+      throw error
+    }
+    const startState = { cancelled: false, taskId: input.taskId, runId }
+    starting.set(record.id, startState)
+    const work = (async () => {
+      try {
+        await recordRunDeliveryBase({ service, task, agents, runId })
+        if (startState.cancelled) return
+        const current = service.getExecution(record.id)
+        if (!current || current.status !== 'running') return
+        launch(record, agent, task, { leaseToken: claimed.leaseToken }, input.feedback)
+      } catch (error) {
+        try {
+          service.failTask(input.taskId, { runId, leaseToken: claimed.leaseToken, error: bound(errorMessage(error), EXECUTION_ERROR_MAX) })
+        } catch {
+        }
         try {
           service.updateExecution(record.id, { status: 'failed', error: bound(errorMessage(error), EXECUTION_ERROR_MAX), endedAt: now() })
         } catch {
         }
+      } finally {
+        starting.delete(record.id)
       }
-      throw error
-    }
+    })().finally(() => {
+      pending.delete(work)
+    })
+    pending.add(work)
     return { view: service.getTask(input.taskId), execution: service.getExecution(record.id) || record }
   }
 
   function cancelRun(taskId, runId, reason, cause) {
     let changed = false
+    for (const [executionId, startState] of Array.from(starting.entries())) {
+      if (startState.taskId !== taskId || startState.runId !== runId) continue
+      startState.cancelled = true
+      starting.delete(executionId)
+      const expired = cause === 'lease-expired' || (cause === undefined && reason === 'lease expired')
+      try {
+        const record = service.getExecution(executionId)
+        if (record && record.status === 'running') {
+          service.updateExecution(executionId, {
+            status: expired ? 'failed' : 'cancelled',
+            error: expired ? 'lease expired' : bound(typeof reason === 'string' && reason.length > 0 ? reason : 'execution cancelled', EXECUTION_ERROR_MAX),
+            endedAt: now(),
+          })
+        }
+      } catch {
+      }
+      changed = true
+    }
     for (const [executionId, entry] of Array.from(active.entries())) {
       if (entry.taskId !== taskId || entry.runId !== runId) continue
       if (entry.timer !== undefined) {
@@ -366,6 +404,8 @@ export function createExecutionService(options = {}) {
   }
 
   function dispose() {
+    for (const startState of starting.values()) startState.cancelled = true
+    starting.clear()
     for (const [executionId, entry] of Array.from(active.entries())) {
       if (entry.timer !== undefined) {
         clearInterval(entry.timer)

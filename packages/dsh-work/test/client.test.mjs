@@ -581,7 +581,7 @@ test('updateTask posts the update payload to the action route', async () => {
 test('agent review helpers, locale keys and review surface are present', async () => {
   const { mod } = loadClient()
   const api = mod.__internals
-  for (const key of ['review.title', 'review.empty', 'review.hint', 'review.run', 'review.started', 'review.output', 'review.kind.local', 'review.kind.remote', 'review.status.running', 'review.status.completed', 'review.status.failed', 'review.status.timeout', 'review.status.cancelled', 'review.verdict.pass', 'review.verdict.fail', 'review.verdict.unknown', 'review.trigger.auto', 'review.trigger.manual', 'review.selectionLabel', 'review.selectionSummary', 'review.selectionHint', 'review.selectionEmpty', 'review.selectionSaved', 'execution.title', 'execution.output', 'execution.status.running', 'execution.status.completed', 'execution.status.blocked', 'execution.status.failed', 'execution.status.timeout', 'execution.status.cancelled', 'action.reviewStarted', 'action.rejectDefault']) {
+  for (const key of ['review.title', 'review.empty', 'review.hint', 'review.run', 'review.started', 'review.output', 'review.kind.local', 'review.kind.remote', 'review.status.running', 'review.status.completed', 'review.status.failed', 'review.status.timeout', 'review.status.cancelled', 'review.status.unavailable', 'review.verdict.pass', 'review.verdict.fail', 'review.verdict.unknown', 'review.verdict.unavailable', 'review.delivery', 'review.unavailableReason', 'review.trigger.auto', 'review.trigger.manual', 'review.selectionLabel', 'review.selectionSummary', 'review.selectionHint', 'review.selectionEmpty', 'review.selectionSaved', 'execution.title', 'execution.output', 'execution.status.running', 'execution.status.completed', 'execution.status.blocked', 'execution.status.failed', 'execution.status.timeout', 'execution.status.cancelled', 'action.reviewStarted', 'action.rejectDefault']) {
     assert.ok(Object.prototype.hasOwnProperty.call(api.EN, key), 'missing EN key ' + key)
     assert.ok(Object.prototype.hasOwnProperty.call(api.ZH, key), 'missing ZH key ' + key)
   }
@@ -953,6 +953,49 @@ test('review detail shows result and reviews before the collapsed description', 
   assert.ok(!text.includes('当前状态没有可执行的操作。'))
 })
 
+test('review detail shows an unable-to-review result with its reason', () => {
+  const { mod } = loadClient()
+  const api = mod.__internals
+  const t = function (key) { return api.ZH[key] || key }
+  const task = {
+    id: 'task_review',
+    title: 'Ship retry helper',
+    description: 'Add a retry helper.',
+    status: 'review',
+    priority: 'normal',
+    assignee: { kind: 'unassigned' },
+    revision: 3,
+    attempts: 1,
+    result: { summary: 'Retry helper added.', evidence: [], artifacts: [] },
+  }
+  const tree = expandTree(api.TaskDetail({
+    t: t,
+    taskId: task.id,
+    task: task,
+    view: { task: task, runs: [], events: [] },
+    reviews: [{
+      id: 'rev_unavailable',
+      reviewerId: 'remote-reviewer',
+      reviewerName: 'Remote Reviewer',
+      kind: 'remote',
+      status: 'unavailable',
+      verdict: 'unavailable',
+      summary: 'delivered commit is missing',
+      error: 'delivered commit is missing',
+      delivery: { kind: 'git', branch: 'main', commit: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' },
+    }],
+    executions: [],
+    agents: [{ id: 'remote-reviewer', name: 'Remote Reviewer', kind: 'remote' }],
+  }))
+  const text = collectTreeText(tree)
+  assert.equal(text.split('无法评审').length - 1, 1)
+  assert.ok(text.includes('交付的 commit 不存在'))
+  assert.equal(text.includes('delivered commit is missing'), false)
+  assert.ok(text.includes('交付版本'))
+  assert.ok(text.includes('bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'))
+  assert.ok(!text.includes('不通过'))
+})
+
 test('open detail keeps the description visible and omits the empty-action line', () => {
   const { mod } = loadClient()
   const api = mod.__internals
@@ -1015,6 +1058,42 @@ test('active columns, timestamps, event values, and card chrome follow the visua
   const highText = collectTreeText(highCard)
   assert.ok(highText.includes('高'))
   assert.ok(highText.includes('提问：需要确认口径'))
+  const unableCard = expandTree(api.TaskCard({
+    t: tZh,
+    task: { id: 't3', title: '核对说明', status: 'review', priority: 'normal', attempts: 1, result: { completedAt: 20 } },
+    reviews: [{ reviewerId: 'r1', status: 'unavailable', verdict: 'unavailable', resultCompletedAt: 20, startedAt: 21 }],
+  }))
+  const unableText = collectTreeText(unableCard)
+  assert.ok(unableText.includes('无法评审'))
+  const rerunCard = expandTree(api.TaskCard({
+    t: tZh,
+    task: { id: 't4', title: '复核说明', status: 'review', priority: 'normal', attempts: 1, result: { completedAt: 20 } },
+    reviews: [
+      { reviewerId: 'r1', status: 'unavailable', verdict: 'unavailable', resultCompletedAt: 20, startedAt: 21 },
+      { reviewerId: 'r1', status: 'completed', verdict: 'pass', resultCompletedAt: 20, startedAt: 30 },
+    ],
+  }))
+  assert.equal(collectTreeText(rerunCard).includes('无法评审'), false)
+  const doneCard = expandTree(api.TaskCard({
+    t: tZh,
+    task: { id: 't5', title: '已验收说明', status: 'done', priority: 'normal', attempts: 1, result: { completedAt: 20 } },
+    reviews: [
+      { reviewerId: 'r1', status: 'unavailable', verdict: 'unavailable', resultCompletedAt: 10, startedAt: 11 },
+      { reviewerId: 'r1', status: 'completed', verdict: 'pass', resultCompletedAt: 20, startedAt: 30 },
+    ],
+  }))
+  assert.equal(collectTreeText(doneCard).includes('无法评审'), false)
+  const acceptedUnavailableCard = expandTree(api.TaskCard({
+    t: tZh,
+    task: { id: 't6', title: '人工验收说明', status: 'done', priority: 'normal', attempts: 1, result: { completedAt: 20 } },
+    reviews: [{ reviewerId: 'r1', status: 'unavailable', verdict: 'unavailable', resultCompletedAt: 20, startedAt: 21 }],
+  }))
+  assert.equal(collectTreeText(acceptedUnavailableCard).includes('无法评审'), false)
+  assert.equal(api.localizeUnavailableReason('delivered commit is missing', tZh), '交付的 commit 不存在')
+  assert.equal(api.localizeUnavailableReason('delivered commit a1b2c3d4e5f6789012345678abcdef0123456789 is missing', tZh), '交付的 commit 不存在：a1b2c3d4e5f6789012345678abcdef0123456789')
+  assert.equal(api.localizeUnavailableReason('executor workspace is missing, so the recorded delivery base cannot be read', tZh), '执行工作区缺失：因此无法读取已记录的交付基线')
+  assert.equal(api.localizeUnavailableReason('cannot access delivered work', tZh), 'cannot access delivered work')
+  assert.equal(api.ZH['card.unavailable'], '无法评审')
   assert.ok(!source.includes('智能体'))
   assert.ok(!source.includes('进入 review'))
   assert.equal(api.ZH['review.selectionSummary'], '评审 Agent：{count} 个已选')

@@ -515,6 +515,7 @@ test('lease expiry stops the active execution process and closes the record', as
   t.after(() => execute.dispose())
   board.service.setRunHooks({ onRunStopped: (payload) => execute.cancelRun(payload.taskId, payload.runId, payload.reason, payload.cause) })
   execute.runTask({ taskId: task.id, agentId: 'fake' })
+  await waitFor(() => child)
   board.clock.now += 200
   board.service.sweep()
   assert.equal(board.service.getTask(task.id).task.status, 'open')

@@ -2,6 +2,7 @@ import { WorkBoardError, errorMessage } from './errors.js'
 
 export const MAX_ATTEMPTS = 3
 export const ATTEMPT_CAP_REASON = 'Automatic rework stopped after 3 attempts. A human must decide whether to retry, reassign, or cancel.'
+export const FEEDBACK_SYSTEM_ACTOR = Object.freeze({ kind: 'system', id: 'dsh-work-feedback', name: 'Work Board' })
 
 function isPlainObject(value) {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return false
@@ -54,7 +55,7 @@ function formatAnswerFeedback({ option, text, question, reason }) {
 
 function formatRejectFeedback(reason, result) {
   const lines = [
-    'A human rejected the previous result. Rework the task using this feedback.',
+    'The previous result was rejected. Rework the task using this feedback.',
     'Rejection reason: ' + (isNonEmptyString(reason) ? reason.trim() : 'changes requested'),
   ]
   if (result && isNonEmptyString(result.summary)) lines.push('Previous result summary: ' + result.summary.trim())
@@ -72,6 +73,11 @@ function formatReviewFeedback(review) {
   return lines.join('\n')
 }
 
+export function reviewRejectActor(record) {
+  const name = (record && (record.reviewerName || record.reviewerId)) || 'reviewer'
+  return { kind: 'system', id: 'agent-review', name: String(name) }
+}
+
 export function createFeedbackLoop(options = {}) {
   const opts = isPlainObject(options) ? options : {}
   const service = opts.service
@@ -84,17 +90,38 @@ export function createFeedbackLoop(options = {}) {
     ? opts.maxAttempts
     : MAX_ATTEMPTS
 
-  function actor() {
-    return humanActor()
+  function humanAssignee() {
+    const human = humanActor()
+    const assignee = { kind: 'human' }
+    if (isNonEmptyString(human && human.id)) assignee.id = human.id
+    if (isNonEmptyString(human && human.name)) assignee.name = human.name
+    return assignee
   }
 
-  async function redispatch(taskId, feedback) {
+  function parkForHuman(taskId, actor) {
+    const view = service.getTask(taskId)
+    if (view.task.status !== 'open') return view
+    service.assignTask(taskId, { actor, assignee: humanAssignee() })
+    return service.commentTask(taskId, { actor, body: ATTEMPT_CAP_REASON })
+  }
+
+  function recordDispatchError(taskId, message) {
+    try {
+      service.commentTask(taskId, {
+        actor: FEEDBACK_SYSTEM_ACTOR,
+        body: String(message || 'automatic re-dispatch failed').slice(0, 4000),
+      })
+    } catch {
+    }
+  }
+
+  async function redispatch(taskId, feedback, parkActor) {
     const view = service.getTask(taskId)
     const task = view.task
     if (task.status !== 'open') return { view, redispatched: false }
     if (task.attempts >= maxAttempts) {
-      const held = service.holdTask(taskId, { actor: actor(), reason: ATTEMPT_CAP_REASON })
-      return { view: held, redispatched: false, capped: true }
+      const parked = parkForHuman(taskId, parkActor)
+      return { view: parked, redispatched: false, capped: true }
     }
     const sessionId = typeof task.sessionId === 'string' ? task.sessionId : ''
     if (sessionId.startsWith('agent:') && execute && typeof execute.runTask === 'function') {
@@ -102,7 +129,8 @@ export function createFeedbackLoop(options = {}) {
       try {
         const result = execute.runTask({ taskId, agentId, feedback })
         return { view: result.view, execution: result.execution, redispatched: true }
-      } catch {
+      } catch (error) {
+        recordDispatchError(taskId, 'Automatic re-dispatch to agent ' + agentId + ' failed: ' + errorMessage(error))
       }
     }
     if (sessionId && !sessionId.startsWith('agent:')) {
@@ -146,30 +174,28 @@ export function createFeedbackLoop(options = {}) {
     if (option && question && Array.isArray(question.options) && !question.options.some((entry) => entry && entry.label === option)) {
       fail('invalid_input', 'option must match one of the blocked question labels')
     }
+    const actor = humanActor()
     const comment = formatAnswerComment({ option, text, question })
-    service.commentTask(input.taskId, { actor: actor(), body: comment })
+    service.commentTask(input.taskId, { actor, body: comment })
+    service.unblockTask(input.taskId, { actor, expectedRevision: input.expectedRevision })
     if (view.task.attempts >= maxAttempts) {
-      const held = service.getTask(input.taskId)
-      if (held.task.status === 'blocked') {
-        service.commentTask(input.taskId, { actor: actor(), body: ATTEMPT_CAP_REASON })
-      }
-      return { view: service.getTask(input.taskId), redispatched: false, capped: true }
+      const parked = parkForHuman(input.taskId, actor)
+      return { view: parked, redispatched: false, capped: true }
     }
-    service.unblockTask(input.taskId, { actor: actor(), expectedRevision: input.expectedRevision })
     const feedback = formatAnswerFeedback({
       option,
       text,
       question,
       reason: blockedRun && blockedRun.reason,
     })
-    return redispatch(input.taskId, feedback)
+    return redispatch(input.taskId, feedback, actor)
   }
 
   async function afterReject(taskId, reason) {
     const view = service.getTask(taskId)
     const result = view.task.result
     const rejectReason = isNonEmptyString(reason) ? reason.trim() : (result && result.rejectionReason) || 'changes requested'
-    return redispatch(taskId, formatRejectFeedback(rejectReason, result))
+    return redispatch(taskId, formatRejectFeedback(rejectReason, result), humanActor())
   }
 
   async function onReviewFinished(record) {
@@ -184,9 +210,10 @@ export function createFeedbackLoop(options = {}) {
     }
     if (view.task.status !== 'review') return { changed: false }
     if (!view.task.result || view.task.result.completedAt !== record.resultCompletedAt) return { changed: false }
+    const actor = reviewRejectActor(record)
     const reason = ('agent review failed: ' + (isNonEmptyString(record.summary) ? record.summary.trim() : 'review verdict fail')).slice(0, 4000)
-    service.rejectTask(record.taskId, { actor: actor(), reason })
-    const resumed = await redispatch(record.taskId, formatReviewFeedback(record))
+    service.rejectTask(record.taskId, { actor, reason })
+    const resumed = await redispatch(record.taskId, formatReviewFeedback(record), actor)
     return { changed: true, ...resumed }
   }
 

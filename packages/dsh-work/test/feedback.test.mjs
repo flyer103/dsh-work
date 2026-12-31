@@ -170,6 +170,15 @@ test('review fail re-dispatches with reviewer summary and output; pass does noth
   assert.ok(failPrompt.includes('REVIEW_VERDICT: fail'))
   const reviews = failHost.host.service.getReviews(failTask.id)
   assert.equal(reviews[0].verdict, 'fail')
+  const rejectEvent = afterFail.events.find((event) => event.type === 'task.rejected')
+  assert.deepEqual(rejectEvent.actor, { kind: 'system', id: 'agent-review', name: 'Fail Reviewer' })
+  assert.deepEqual(afterFail.events.map((event) => event.type).filter((type) => type !== 'run.heartbeat'), [
+    'task.created',
+    'task.claimed',
+    'run.completed',
+    'task.rejected',
+    'task.claimed',
+  ])
 
   const passHost = setup(t, {
     agents: [{ id: 'pass-reviewer', name: 'Pass Reviewer', kind: 'local', command: process.execPath, args: ['-e', passScript()], timeoutSeconds: 10 }],
@@ -187,7 +196,7 @@ test('review fail re-dispatches with reviewer summary and output; pass does noth
   assert.equal(passHost.fake.state.promptCalls.length, 1)
 })
 
-test('automatic rework stops at 3 attempts and blocks for a human decision', async (t) => {
+test('automatic rework stops at 3 attempts and assigns the task for a human decision', async (t) => {
   const { host } = setup(t)
   const task = host.service.createTask({ title: 'Cap me' }, { actor: HUMAN }).task
   await host.dispatcher.startTask({ taskId: task.id, target: 'new-session' })
@@ -197,10 +206,66 @@ test('automatic rework stops at 3 attempts and blocks for a human decision', asy
     await performAction(host, { action: 'reject-task', taskId: task.id, reason: 'try again ' + attempt })
   }
   const capped = host.service.getTask(task.id)
-  assert.equal(capped.task.status, 'blocked')
+  assert.equal(capped.task.status, 'open')
   assert.equal(capped.task.attempts, 3)
-  assert.equal(capped.task.lastError, ATTEMPT_CAP_REASON)
+  assert.equal(capped.task.assignee.kind, 'human')
   assert.equal(capped.runs.length, 3)
+  assert.equal(capped.events.at(-2).type, 'task.assigned')
+  assert.equal(capped.events.at(-1).type, 'task.commented')
+  assert.equal(capped.events.at(-1).data.body, ATTEMPT_CAP_REASON)
+  assert.equal(capped.events.filter((event) => event.type === 'task.rejected').every((event) => event.actor.kind === 'human'), true)
+})
+
+test('review fail at the attempt cap parks the task for a human decision', async (t) => {
+  const { host } = setup(t, {
+    agents: [{ id: 'fail-reviewer', name: 'Fail Reviewer', kind: 'local', command: process.execPath, args: ['-e', failScript()], timeoutSeconds: 10 }],
+  })
+  const task = host.service.createTask({ title: 'Review cap' }, { actor: HUMAN }).task
+  await host.dispatcher.startTask({ taskId: task.id, target: 'new-session' })
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    const lease = leaseOf(host, task.id)
+    host.service.completeTask(task.id, { runId: lease.runId, leaseToken: lease.leaseToken, summary: 'attempt ' + attempt })
+    await host.review.whenIdle()
+    if (attempt < 3) assert.equal(host.service.getTask(task.id).task.status, 'in_progress')
+  }
+  const capped = host.service.getTask(task.id)
+  assert.equal(capped.task.status, 'open')
+  assert.equal(capped.task.attempts, 3)
+  assert.equal(capped.task.assignee.kind, 'human')
+  assert.equal(capped.events.at(-1).data.body, ATTEMPT_CAP_REASON)
+  const rejectEvents = capped.events.filter((event) => event.type === 'task.rejected')
+  assert.equal(rejectEvents.length, 3)
+  assert.equal(rejectEvents.every((event) => event.actor.kind === 'system' && event.actor.id === 'agent-review'), true)
+  assert.deepEqual(capped.events.map((event) => event.type).filter((type) => type !== 'run.heartbeat').slice(-4), [
+    'run.completed',
+    'task.rejected',
+    'task.assigned',
+    'task.commented',
+  ])
+})
+
+test('agent re-dispatch failure is recorded as a system comment before falling through', async (t) => {
+  const { host, fake } = setup(t, {
+    agents: [{
+      id: 'node-runner',
+      name: 'Node Runner',
+      kind: 'local',
+      command: process.execPath,
+      args: ['-e', "process.stdin.resume(); process.stdin.on('end', () => { process.stdout.write('WORK_STATUS: complete\\nWORK_SUMMARY: first pass\\n') })"],
+      timeoutSeconds: 10,
+    }],
+  })
+  const task = host.service.createTask({ title: 'Agent rework' }, { actor: HUMAN }).task
+  await performAction(host, { action: 'run-agent', taskId: task.id, agentId: 'node-runner' })
+  await host.execute.whenIdle()
+  assert.equal(host.service.getTask(task.id).task.status, 'review')
+  host.execute.runTask = () => {
+    throw new Error('agent gone')
+  }
+  const rejected = await performAction(host, { action: 'reject-task', taskId: task.id, reason: 'try the other path' })
+  const comments = rejected.view.events.filter((event) => event.type === 'task.commented')
+  assert.ok(comments.some((event) => event.actor.kind === 'system' && String(event.data.body).includes('Automatic re-dispatch to agent node-runner failed: agent gone')))
+  assert.equal(fake.state.createCalls.length >= 1, true)
 })
 
 test('plugin host records the feedback event sequence against a temp DSH_HOME ledger', async (t) => {

@@ -531,13 +531,12 @@ test('acceptTask is human-only, review-only, records acceptance and CAS', () => 
   expectError(() => board.acceptTask(cancelledId, { actor: HUMAN }), 'task_not_in_review')
 })
 
-test('rejectTask is human-only, review-only, defaults reason, preserves result and CAS', () => {
+test('rejectTask allows human or system, is review-only, defaults reason, preserves result and CAS', () => {
   const { board, clock } = makeBoard()
   const t0 = clock.peek()
   const id = setupTask(board, { id: 'task_reject' })
   toReview(board, id)
   expectError(() => board.rejectTask(id, { actor: AGENT_A }), 'forbidden')
-  expectError(() => board.rejectTask(id, { actor: SYSTEM_ACTOR }), 'forbidden')
   expectError(() => board.rejectTask(id, {}), 'invalid_input')
   expectError(() => board.rejectTask(id, { actor: HUMAN, expectedRevision: 2 }), 'revision_conflict')
   for (const reason of ['', '   ', 'r'.repeat(4001), 7, null]) {
@@ -574,6 +573,12 @@ test('rejectTask is human-only, review-only, defaults reason, preserves result a
   const doneId = setupTask(board, { id: 'task_reject_done' })
   toDone(board, doneId)
   expectError(() => board.rejectTask(doneId, { actor: HUMAN }), 'task_not_in_review')
+  const systemId = setupTask(board, { id: 'task_reject_system' })
+  toReview(board, systemId)
+  const systemRejected = board.rejectTask(systemId, { actor: SYSTEM_ACTOR, reason: 'agent review failed' })
+  assert.equal(systemRejected.task.status, 'open')
+  assert.deepEqual(systemRejected.events.at(-1).actor, SYSTEM_ACTOR)
+  expectError(() => board.acceptTask(systemId, { actor: SYSTEM_ACTOR }), 'forbidden')
 })
 
 test('cancelTask cancels active runs, enforces terminal states and CAS', () => {

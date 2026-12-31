@@ -83,7 +83,7 @@ A typical round trip:
 2. Run it in a new Session (or an existing one whose id matches the assignee). The Host creates/uses the Session, claims the task, and sends the worker prompt with the run id and lease token.
 3. The worker uses `work_list`, `work_get`, `work_claim`, `work_heartbeat`, `work_complete`, `work_block`, `work_fail`, `work_comment`.
 4. The task enters **review**. A human clicks **Accept** or **Reject** in the board UI. Agents cannot accept; there is no `work_accept` tool.
-5. A blocked worker can attach a structured question. Answering it, rejecting a result, or an agent review `fail` sends the task back to the original session with that feedback. After 3 attempts the task stays blocked for a human decision.
+5. A blocked worker can attach a structured question. Answering it, rejecting a result, or an agent review `fail` sends the task back to the original session with that feedback. After 3 attempts the task stays open, assigned to a human, labelled as needing a human decision.
 
 With registered CLI agents, an open task can instead be run with **Run with agent…**: the Host claims the task through the same protocol lease, sends the worker prompt on stdin, heartbeats while the process runs, and maps the agent's `WORK_STATUS`/`WORK_SUMMARY`/`WORK_EVIDENCE`/`WORK_ARTIFACTS` markers to `completeTask`/`blockTask`/`failTask`. Each task can also select its **Review agents**; entering **review** runs only the selected agents (all registered agents when no selection is stored), and **Run agent review** runs the selected subset on demand.
 

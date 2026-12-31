@@ -32,7 +32,7 @@ export const CONFORMANCE_TEST_NAMES = Object.freeze([
   'heartbeat extends the lease and increments revision once',
   'complete moves task to review with result stored and missing token fails',
   'lease expiry via sweep: task returns to open, stale token invalid, re-claim attempts 2',
-  'accept and reject: human-only review decisions with task_not_in_review',
+  'accept and reject: human accept, human or system reject, task_not_in_review',
   'block, unblock, fail and cancel state transitions and error codes',
   'revision CAS, one revision per mutation and comment events',
   'actor rules and event actors',
@@ -1096,6 +1096,7 @@ async function checkAcceptReject(ctx) {
   await expectCode(() => adapter.acceptTask(a.taskId, { actor: agentA }), 'forbidden', 'agent accept')
   await expectCode(() => adapter.rejectTask(a.taskId, { actor: agentA }), 'forbidden', 'agent reject')
   await expectCode(() => adapter.acceptTask(a.taskId, { actor: agentB }), 'forbidden', 'other agent accept')
+  await expectCode(() => adapter.acceptTask(a.taskId, { actor: { kind: 'system', id: 'system-conformance' } }), 'forbidden', 'system accept')
 
   const open = await adapter.createTask({ title: 'Open task' }, { actor: human })
   await expectCode(() => adapter.acceptTask(open.task.id, { actor: human }), 'task_not_in_review', 'accept open task')
@@ -1156,6 +1157,18 @@ async function checkAcceptReject(ctx) {
   assertEqual(cStill.task.revision, cRev, 'invalid reject must not bump revision')
   const cRejected = await adapter.rejectTask(c.taskId, { actor: human, reason: 'ok' })
   assertEqual(cRejected.task.status, 'open', 'valid reject after invalid attempts succeeds')
+
+  const systemRejectActor = { kind: 'system', id: 'agent-review', name: 'Reviewer' }
+  const systemReview = await createAndClaim(ctx, 'System reject', { leaseMs })
+  await adapter.completeTask(systemReview.taskId, { runId: systemReview.runId, leaseToken: systemReview.token, summary: 'needs rework' })
+  const systemRejected = await adapter.rejectTask(systemReview.taskId, { actor: systemRejectActor, reason: 'agent review failed' })
+  assertCleanView(systemRejected, 'system reject view')
+  assertEqual(systemRejected.task.status, 'open', 'system reject returns to open')
+  assertEqual(systemRejected.task.result.rejectionReason, 'agent review failed', 'system reject stores reason')
+  const systemRejectEvent = systemRejected.events[systemRejected.events.length - 1]
+  assertEqual(systemRejectEvent.type, 'task.rejected', 'system reject event type')
+  actorMatches(systemRejectEvent.actor, systemRejectActor, 'system reject event actor')
+  await expectCode(() => adapter.acceptTask(systemReview.taskId, { actor: human }), 'task_not_in_review', 'accept after system reject')
 }
 
 async function checkBlockUnblockFailCancel(ctx) {
@@ -1567,16 +1580,19 @@ async function checkActorRules(ctx) {
     'forbidden',
     'agent assign',
   )
-  await expectCode(
-    () => adapter.assignTask(byAgent.task.id, { actor: systemActor, assignee: { kind: 'agent', id: agentA.id, name: agentA.name } }),
-    'forbidden',
-    'system assign',
-  )
+  const systemAssigned = await adapter.assignTask(byAgent.task.id, { actor: systemActor, assignee: { kind: 'human', id: human.id, name: human.name } })
+  assertMutation(sysComment, systemAssigned, 'task.assigned', 'system assign')
+  actorMatches(systemAssigned.events[systemAssigned.events.length - 1].actor, systemActor, 'system assign event actor')
+  assertEqual(systemAssigned.task.assignee.kind, 'human', 'system assign can park a task on a human')
+  await adapter.assignTask(byAgent.task.id, { actor: human, assignee: { kind: 'unassigned' } })
   const review = await createAndClaim(ctx, 'Review actor rules', { leaseMs })
   await adapter.completeTask(review.taskId, { runId: review.runId, leaseToken: review.token, summary: 'done' })
   await expectCode(() => adapter.acceptTask(review.taskId, { actor: agentA }), 'forbidden', 'agent accept')
   await expectCode(() => adapter.rejectTask(review.taskId, { actor: agentA }), 'forbidden', 'agent reject')
   await expectCode(() => adapter.acceptTask(review.taskId, { actor: systemActor }), 'forbidden', 'system accept')
+  const systemRejectedReview = await adapter.rejectTask(review.taskId, { actor: systemActor, reason: 'system review reject' })
+  assertEqual(systemRejectedReview.task.status, 'open', 'system reject allowed')
+  actorMatches(systemRejectedReview.events[systemRejectedReview.events.length - 1].actor, systemActor, 'system reject actor rules event')
   const blocked = await createAndClaim(ctx, 'Blocked actor rules', { leaseMs })
   await adapter.blockTask(blocked.taskId, { runId: blocked.runId, leaseToken: blocked.token, reason: 'wait' })
   await expectCode(() => adapter.unblockTask(blocked.taskId, { actor: agentA }), 'forbidden', 'agent unblock')

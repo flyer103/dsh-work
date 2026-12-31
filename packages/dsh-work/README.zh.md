@@ -125,7 +125,7 @@ REVIEW_VERDICT: pass|fail
 REVIEW_SUMMARY: <one-line summary>
 ```
 
-缺少标记时 verdict 为 `unknown`；非零退出为 `failed`；超过 `timeoutSeconds` 为 `timeout`。标记从完整 stdout 流式解析；保存的 stdout（最多 20000 字符）与摘要写入 `board.json` 的 `reviews`，并展示在任务详情。评审记录仍独立于协议的 Task/Run/Event。`pass` 或 `unknown` 不改动任务。已完成的 `fail` 按驳回处理：Host 把评审摘要记为驳回原因，并把原 Session 带着评审摘要和完整输出重新派发。进入 `done` 仍须人工验收。自动返工最多 3 次尝试，之后任务进入 `blocked` 等人决定。
+缺少标记时 verdict 为 `unknown`；非零退出为 `failed`；超过 `timeoutSeconds` 为 `timeout`。标记从完整 stdout 流式解析；保存的 stdout（最多 20000 字符）与摘要写入 `board.json` 的 `reviews`，并展示在任务详情。评审记录仍独立于协议的 Task/Run/Event。`pass` 或 `unknown` 不改动任务。已完成的 `fail` 按驳回处理：Host 以 system actor 记录 `task.rejected` 和评审摘要，并把原 Session 带着评审摘要和完整输出重新派发。进入 `done` 仍须人工验收。自动返工最多 3 次尝试，之后任务保持 `open` 并分配给人工，标记为需要人工决定。
 
 **任务级选择。** `taskAgents` 以任务 ID 为键保存 `{ executeAgentId?, reviewAgentIds? }`。它是插件元数据，不是协议字段：不改变任务状态、revision、`updatedAt` 或事件。`executeAgentId` 只是 UI 默认选中项，不会启动任务或占用 assignee。已删除 agent 的 id 在解析选择时被忽略；删除 agent 不会取消进行中的执行或评审。
 

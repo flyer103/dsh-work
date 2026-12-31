@@ -83,7 +83,7 @@ dsh plugin --profile desktop add link:/absolute/path/to/dsh-work/packages/dsh-wo
 2. 在新 Session（或 assignee 匹配的已有 Session）中运行。Host 创建/使用 Session、认领任务，并把 run id 与 lease token 放进 worker prompt。
 3. worker 使用 `work_list`、`work_get`、`work_claim`、`work_heartbeat`、`work_complete`、`work_block`、`work_fail`、`work_comment`。
 4. 任务进入 **review**；人在看板里 **Accept** 或 **Reject**。agent 不能验收，也不存在 `work_accept` 工具。
-5. 被阻塞的 worker 可以附带结构化问题。人回答后、拒绝结果后，或智能体评审 `fail` 后，任务会带着这些反馈回到原来的 Session。满 3 次尝试后任务保持 blocked，等人决定。
+5. 被阻塞的 worker 可以附带结构化问题。人回答后、拒绝结果后，或智能体评审 `fail` 后，任务会带着这些反馈回到原来的 Session。满 3 次尝试后任务保持 open，并分配给人工，标记为需要人工决定。
 
 已添加 CLI agent 后，open 任务可以改用 **使用 Agent 运行…**：Host 仍通过协议 lease 领取任务，把 worker prompt 写到 stdin，进程运行期间自动心跳，并把 agent 输出的 `WORK_STATUS`/`WORK_SUMMARY`/`WORK_EVIDENCE`/`WORK_ARTIFACTS` 标记映射为 `completeTask`/`blockTask`/`failTask`。每个任务还可以选择 **评审 Agent**；任务进入 **review** 时只自动运行选中的 agent（未保存选择时默认全部），**发起智能体评审** 也只运行当前选中的子集。
 

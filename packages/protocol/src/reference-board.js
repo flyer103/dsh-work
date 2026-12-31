@@ -262,6 +262,14 @@ export function createReferenceBoard(options) {
     return normalized
   }
 
+  function requireHumanOrSystem(actor) {
+    const normalized = validateActorOrThrow(actor)
+    if (normalized.kind !== 'human' && normalized.kind !== 'system') {
+      throw new WorkBoardError('forbidden', 'operation requires a human or system actor')
+    }
+    return normalized
+  }
+
   function requireAgent(actor) {
     const normalized = validateActorOrThrow(actor)
     if (normalized.kind !== 'agent') {
@@ -465,7 +473,7 @@ export function createReferenceBoard(options) {
     expireDue(at)
     const task = lookupTask(taskId)
     const opts = normalizeOptions(options)
-    const actor = requireHuman(opts.actor)
+    const actor = requireHumanOrSystem(opts.actor)
     if (task.status !== 'open' && task.status !== 'blocked') {
       throw new WorkBoardError('invalid_state', `cannot assign a task in status ${task.status}`)
     }
@@ -707,7 +715,7 @@ export function createReferenceBoard(options) {
     expireDue(at)
     const task = lookupTask(taskId)
     const opts = normalizeOptions(options)
-    const actor = requireHuman(opts.actor)
+    const actor = requireHumanOrSystem(opts.actor)
     if (task.status !== 'review') {
       throw new WorkBoardError('task_not_in_review', `task is ${task.status}, not review`)
     }

@@ -88,6 +88,12 @@ function requireKind(options, kind) {
   return actor
 }
 
+function requireHumanOrSystem(options) {
+  const actor = normalizeActor(options.actor)
+  if (actor.kind !== 'human' && actor.kind !== 'system') fail('forbidden', 'operation requires a human or system actor')
+  return actor
+}
+
 function normalizeAssignee(value, { required = false } = {}) {
   if (value === undefined) {
     if (required) fail('invalid_input', 'assignee is required')
@@ -819,7 +825,7 @@ export class WorkBoardService {
     this._expireDue(at)
     const task = this._requireTask(taskId)
     const opts = this._options(options)
-    const actor = requireKind(opts, 'human')
+    const actor = requireHumanOrSystem(opts)
     if (task.status !== 'open' && task.status !== 'blocked') fail('invalid_state', 'cannot assign a task in status ' + task.status)
     const assignee = normalizeAssignee(opts.assignee, { required: true })
     const expected = normalizeExpectedRevision(opts.expectedRevision)
@@ -1043,7 +1049,7 @@ export class WorkBoardService {
     this._expireDue(at)
     const task = this._requireTask(taskId)
     const opts = this._options(options)
-    const actor = requireKind(opts, 'human')
+    const actor = requireHumanOrSystem(opts)
     if (task.status !== 'review') fail('task_not_in_review', 'task is ' + task.status + ', not review')
     const reason = normalizeReasonOption(opts.reason, DEFAULT_REJECT_REASON, 'reason')
     const expected = normalizeExpectedRevision(opts.expectedRevision)
@@ -1058,27 +1064,6 @@ export class WorkBoardService {
       return this._taskView(task)
     })
     this._notifyReview('onReviewLeft', { taskId })
-    return view
-  }
-
-  holdTask(taskId, options) {
-    const at = this._now()
-    this._expireDue(at)
-    const task = this._requireTask(taskId)
-    const opts = this._options(options)
-    const actor = requireKind(opts, 'human')
-    if (task.status !== 'open' && task.status !== 'review') fail('invalid_state', 'cannot hold a task in status ' + task.status)
-    const reason = requireTrimmedString(opts.reason, 'reason', BOUNDS.reasonMax)
-    const wasInReview = task.status === 'review'
-    const view = this._mutate(() => {
-      task.status = 'blocked'
-      task.lastError = reason
-      task.revision += 1
-      task.updatedAt = at
-      this._appendEvent('task.commented', task.id, actor, at, { data: { body: reason } })
-      return this._taskView(task)
-    })
-    if (wasInReview) this._notifyReview('onReviewLeft', { taskId })
     return view
   }
 

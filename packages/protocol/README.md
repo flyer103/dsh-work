@@ -58,7 +58,7 @@ Notes:
 
 - `claimTask` returns `leaseToken` at the top level and nowhere else. Public runs, task views, task lists, and events never contain `leaseToken` or `leaseMs`.
 - Worker calls (`heartbeatTask`, `completeTask`, `blockTask`, `failTask`) require the active `runId` and matching `leaseToken`; stale or expired tokens fail with `invalid_lease`.
-- Only a human actor may `assignTask`, `updateTask`, `acceptTask`, `rejectTask`, `unblockTask`, `cancelTask`; only an agent can claim. `updateTask` partially updates title, description, priority, workspace, and `blockedBy` (with cycle rejection).
+- Only a human actor may `updateTask`, `acceptTask`, `unblockTask`, `cancelTask`. A human or system actor may `assignTask` or `rejectTask`. Only an agent can claim. `updateTask` partially updates title, description, priority, workspace, and `blockedBy` (with cycle rejection).
 - Due leases are expired lazily before every operation. `sweep(at?)` expires deterministically with an explicit timestamp, which is how tests avoid sleeps.
 - A worker `completeTask` moves the task to `review`; only a human `acceptTask` moves it to `done`.
 

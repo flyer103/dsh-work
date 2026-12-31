@@ -369,6 +369,7 @@ window.__ModuleLoader__.load({
         saving: 'Saving…',
         updated: 'Task updated.',
         assignedHumanNote: 'Assigned to a human. Reassign or choose Unassigned to run it in a session.',
+        needsHumanDecision: 'Needs human decision. Automatic rework stopped after 3 attempts. Retry, reassign, or cancel.',
         accept: 'Accept',
         rejectOpen: 'Reject…',
         reject: 'Reject',
@@ -726,6 +727,7 @@ window.__ModuleLoader__.load({
         saving: '保存中…',
         updated: '任务已更新。',
         assignedHumanNote: '已分配给人工。请重新分配或选择“未分配”，才能在会话中运行。',
+        needsHumanDecision: '需要人工决定。自动返工已在 3 次尝试后停止。请重试、重新分配或取消。',
         accept: '验收通过',
         rejectOpen: '驳回…',
         reject: '驳回',
@@ -2883,7 +2885,8 @@ window.__ModuleLoader__.load({
       }
 
       if (task.status === 'open' && normalizeAssigneeKind(task.assignee) === 'human') {
-        actionChildren.push(h('p', { className: 'dw-hint' }, t('action.assignedHumanNote')))
+        const needsDecision = Number(task.attempts) >= 3
+        actionChildren.push(h('p', { className: 'dw-hint' }, t(needsDecision ? 'action.needsHumanDecision' : 'action.assignedHumanNote')))
       }
 
       if (props.notice) actionChildren.push(h('p', { className: 'dw-notice', role: 'status' }, props.notice))

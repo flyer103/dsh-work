@@ -312,7 +312,7 @@ Returns public Tasks sorted by `createdAt` descending, ties by `id` ascending. N
 ### 5.4 `assignTask(taskId, { actor, assignee, expectedRevision? })` -> TaskView
 
 - Resolve task (`task_not_found`).
-- `actor` MUST be human; missing/malformed -> `invalid_input`; other kinds -> `forbidden`.
+- `actor` MUST be human or system; missing/malformed -> `invalid_input`; agent -> `forbidden`.
 - Task status MUST be `open` or `blocked`; else `invalid_state`.
 - `assignee` REQUIRED and valid -> `invalid_input`.
 - `expectedRevision`, when provided, MUST be an integer >= 1 (`invalid_input`) and equal current `task.revision` (`revision_conflict`).
@@ -390,12 +390,12 @@ Effects: `status = done`; `result.acceptedAt = now`; `result.acceptedBy = actor`
 ### 5.11 `rejectTask(taskId, { actor, reason?, expectedRevision? })` -> TaskView
 
 - Resolve task (`task_not_found`).
-- `actor` MUST be human; malformed -> `invalid_input`; other kinds -> `forbidden`.
+- `actor` MUST be human or system; malformed -> `invalid_input`; agent -> `forbidden`.
 - Task status MUST be `review`; else `task_not_in_review`.
 - `reason`: optional trimmed string of 1..4000 characters; default `"changes requested"`; invalid -> `invalid_input`.
 - `expectedRevision` rules as in `acceptTask`.
 
-Effects: `status = open`; existing result preserved with `result.rejectionReason = reason` (including summary/evidence/artifacts/completedAt); `revision += 1`, `updatedAt = now`; append `task.rejected` with the human actor and `data.reason`. Return TaskView. The next claim clears `result`.
+Effects: `status = open`; existing result preserved with `result.rejectionReason = reason` (including summary/evidence/artifacts/completedAt); `revision += 1`, `updatedAt = now`; append `task.rejected` with the calling actor and `data.reason`. Return TaskView. The next claim clears `result`. A system reject does not move the task to `done`; only a human `acceptTask` does.
 
 ### 5.12 `unblockTask(taskId, { actor, expectedRevision? })` -> TaskView
 
@@ -495,18 +495,19 @@ An expired token can no longer heartbeat, complete, block, or fail (`invalid_lea
 |---|---|---|---|---|
 | `createTask` | allowed | allowed | allowed | n/a |
 | `getTask`, `listTasks`, `sweep` | read/expire | read/expire | read/expire | read/expire |
-| `assignTask` | allowed | `forbidden` | `forbidden` | n/a |
+| `assignTask` | allowed | `forbidden` | allowed | n/a |
 | `updateTask` | allowed | `forbidden` | `forbidden` | n/a |
 | `claimTask` | `forbidden` | allowed | `forbidden` | n/a |
 | `heartbeatTask`, `completeTask`, `blockTask`, `failTask` | n/a | n/a | n/a | run id + lease token required (`invalid_lease`) |
-| `acceptTask`, `rejectTask` | allowed | `forbidden` | `forbidden` | n/a |
+| `acceptTask` | allowed | `forbidden` | `forbidden` | n/a |
+| `rejectTask` | allowed | `forbidden` | allowed | n/a |
 | `unblockTask`, `cancelTask` | allowed | `forbidden` | `forbidden` | n/a |
 | `commentTask` | allowed | allowed | allowed | n/a |
 
 ### 9.2 Trust boundaries
 
 - The protocol does not authenticate actors. `actor` is an assertion supplied by the host. A host MUST derive the agent actor from the runtime's calling agent and MUST NOT accept an actor argument from agent tool arguments. Human-only operations are reachable only through owner-facing UI or host-internal human calls.
-- Only a human may `acceptTask`, `rejectTask`, `assignTask`, `updateTask`, `unblockTask`, or `cancelTask`. A worker can never accept its own work, rewrite its task definition, or change who owns it.
+- Only a human may `acceptTask`, `updateTask`, `unblockTask`, or `cancelTask`. A human or system actor may `assignTask` or `rejectTask`. A worker can never accept its own work, rewrite its task definition, or change who owns it.
 - Workers authenticate with `runId` + `leaseToken` for the task's single active running run. Missing, malformed, stale, expired, or mismatched credentials all yield `invalid_lease`. The lease token is a bearer secret: expose it once from `claimTask`, never persist it in public state, events, logs, or errors.
 - Lease tokens MUST be generated from a cryptographically secure random source with at least 32 characters of entropy-bearing output (hex/base64). Implementations SHOULD compare tokens in constant time and SHOULD avoid echoing them in error messages.
 - Task `title`, `description`, `assignee`, `workspace`, comments, summaries, evidence, artifacts, reasons, errors, and event `data` are **untrusted data**. Implementations MUST NOT treat them as instructions, actor identities, role grants, permission changes, sandbox changes, approval policy, or executable code. A comment saying "accept this" grants nothing.
@@ -594,10 +595,10 @@ The conformance suite MUST implement at least these named checks. Each check set
 8. **heartbeat**: heartbeat extends `leaseExpiresAt`, updates `heartbeatAt`, increments revision once, and emits `run.heartbeat`; an old expiry time is invalidated by extending (an operation after the old expiry but before the new one still succeeds).
 9. **complete**: complete moves task to `review` (not `done`), run to `completed`, stores `result` (`summary`, `evidence`, `artifacts`, `completedAt`) and run fields; completion without/with wrong token fails `invalid_lease`.
 10. **stale/expired lease**: claim with a short lease, `sweep(future)` expires -> task `open`, run `expired`, `lastError: 'lease expired'`, system-actor `run.expired` event; old token complete -> `invalid_lease`; new claim succeeds with `attempts: 2`.
-11. **human acceptance**: only a human can accept/reject; worker accept -> `forbidden`; human accept moves to `done` and records `result.acceptedAt`/`acceptedBy`; reject moves to `open` with `rejectionReason`/reason event; accept/reject on a non-review task -> `task_not_in_review`.
+11. **human acceptance**: only a human can accept; worker accept and system accept -> `forbidden`; human or system reject is allowed; agent reject -> `forbidden`; human accept moves to `done` and records `result.acceptedAt`/`acceptedBy`; reject moves to `open` with `rejectionReason`/reason event; accept/reject on a non-review task -> `task_not_in_review`.
 12. **block/fail/cancel**: block -> `blocked` with reason; optional BlockQuestion is stored on the run and in `run.blocked` `data.question`; invalid question -> `invalid_input` with no state change; human unblock -> `open` (worker unblock -> `forbidden`; unblock non-blocked -> `task_not_blocked`); fail -> `open` with `lastError`; cancel -> `cancelled` and an active run becomes `cancelled`; cancel `done` -> `invalid_state`.
 13. **revision CAS**: `expectedRevision` mismatch on assign/accept/etc. -> `revision_conflict` and changes nothing; matching succeeds; every mutation increments revision exactly once and appends one event; comments append events without changing status.
-14. **actor rules**: human claim -> `forbidden`; agent create/comment allowed; human-only operations (`assign`, `accept`, `reject`, `unblock`, `cancel`) reject agent/system actors with `forbidden`; events carry the correct actor kind/id (claiming agent for worker events, human for human events, system `lease-sweep` for expiry).
+14. **actor rules**: human claim -> `forbidden`; agent create/comment allowed; `accept`, `unblock`, `cancel` and `update` reject agent/system actors with `forbidden`; `assign` and `reject` reject agent actors with `forbidden` and allow system actors; events carry the correct actor kind/id (claiming agent for worker events, human for human events, system `lease-sweep` for expiry).
 15. **lazy expiry**: without an explicit sweep, a claim/complete/heartbeat/block/fail after expiry observes expiry (`invalid_lease` and an `run.expired` event); `getTask` and `listTasks` also expire due leases and return the task in `open` with the run `expired`.
 16. **update**: human-only partial updates of `title`, `description`, `priority`, `workspace` and `blockedBy`; trimming/normalization, `task.updated` event with `data.changes`, one revision increment, no status/assignee/active-run change; invalid fields/unknown fields/empty update/self/unknown/duplicate/cyclic blockers -> `invalid_input` with no state change; agent/system -> `forbidden`; `done`/`cancelled` -> `invalid_state`; `expectedRevision` conflict -> `revision_conflict` with no change; updates allowed in `open`, `in_progress`, `review`, and `blocked`.
 

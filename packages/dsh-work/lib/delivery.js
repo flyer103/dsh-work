@@ -1,9 +1,14 @@
-import { execFileSync } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import { promisify } from 'node:util'
+
+const execFileAsync = promisify(execFile)
 
 export const DELIVERY_PATCH_MAX = 200000
 export const DELIVERY_GIT_TIMEOUT_MS = 15000
 export const DELIVERY_SSH_TIMEOUT_MS = 20000
+
+const SHA_PATTERN = /^[0-9a-f]{7,64}$/i
 
 function isPlainObject(value) {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return false
@@ -13,6 +18,10 @@ function isPlainObject(value) {
 
 function isNonEmptyString(value) {
   return typeof value === 'string' && value.trim().length > 0
+}
+
+function isSha(value) {
+  return typeof value === 'string' && SHA_PATTERN.test(value)
 }
 
 function quotePosix(value) {
@@ -62,53 +71,53 @@ export function resolveExecutorWorkspace(task, agents) {
   return { source: 'workspace', kind: 'local', cwd, agent: null }
 }
 
-function runLocalGit(cwd, args, options = {}) {
+async function runLocalGit(cwd, args, options = {}) {
   const timeout = typeof options.timeout === 'number' ? options.timeout : DELIVERY_GIT_TIMEOUT_MS
   const maxBuffer = typeof options.maxBuffer === 'number' ? options.maxBuffer : DELIVERY_PATCH_MAX + 65536
-  return execFileSync('git', ['-C', cwd, ...args], {
+  const result = await execFileAsync('git', ['-C', cwd, ...args], {
     encoding: 'utf8',
     timeout,
     maxBuffer,
     env: gitEnv(),
-    stdio: ['ignore', 'pipe', 'pipe'],
   })
+  return result.stdout
 }
 
-function runRemoteGit(agent, cwd, args, options = {}) {
+async function runRemoteGit(agent, cwd, args, options = {}) {
   const timeout = typeof options.timeout === 'number' ? options.timeout : DELIVERY_SSH_TIMEOUT_MS
   const maxBuffer = typeof options.maxBuffer === 'number' ? options.maxBuffer : DELIVERY_PATCH_MAX + 65536
   const gitCommand = ['git', '-C', quotePosix(cwd), ...args.map((arg) => quotePosix(arg))].join(' ')
   const sshArgs = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10']
   if (agent.port !== undefined) sshArgs.push('-p', String(agent.port))
   sshArgs.push('--', agent.user ? agent.user + '@' + agent.host : agent.host, gitCommand)
-  return execFileSync('ssh', sshArgs, {
+  const result = await execFileAsync('ssh', sshArgs, {
     encoding: 'utf8',
     timeout,
     maxBuffer,
     env: gitEnv(),
-    stdio: ['ignore', 'pipe', 'pipe'],
   })
+  return result.stdout
 }
 
 function makeRunner(source, runners) {
   if (source.kind === 'remote') {
     if (typeof runners.runRemoteGit === 'function') {
-      return (args, options) => runners.runRemoteGit(source.agent, source.cwd, args, options)
+      return (args, options) => Promise.resolve(runners.runRemoteGit(source.agent, source.cwd, args, options))
     }
     return (args, options) => runRemoteGit(source.agent, source.cwd, args, options)
   }
   if (typeof runners.runLocalGit === 'function') {
-    return (args, options) => runners.runLocalGit(source.cwd, args, options)
+    return (args, options) => Promise.resolve(runners.runLocalGit(source.cwd, args, options))
   }
   return (args, options) => runLocalGit(source.cwd, args, options)
 }
 
-function probeGit(source, runners) {
+async function probeGit(source, runners) {
   if (!source.cwd) return { git: false }
   if (source.kind !== 'remote' && !existsSync(source.cwd)) return { git: false }
   const run = makeRunner(source, runners)
   try {
-    const inside = trimOutput(run(['rev-parse', '--is-inside-work-tree']))
+    const inside = trimOutput(await run(['rev-parse', '--is-inside-work-tree']))
     return { git: inside === 'true', run }
   } catch (error) {
     if (source.kind === 'remote') {
@@ -128,153 +137,237 @@ function probeGit(source, runners) {
   }
 }
 
-function capturePatch(run, commit) {
-  const show = run(['show', '--no-color', '--pretty=fuller', '--stat', '--patch', commit], {
-    maxBuffer: DELIVERY_PATCH_MAX + 65536,
-  })
+function runnersFrom(opts) {
+  return {
+    runLocalGit: opts.runLocalGit,
+    runRemoteGit: opts.runRemoteGit,
+  }
+}
+
+function missingRemote(source) {
+  return source.kind === 'remote' && (!source.agent || !isNonEmptyString(source.agent.host))
+}
+
+async function readHead(run) {
+  const commit = trimOutput(await run(['rev-parse', 'HEAD']))
+  if (!isSha(commit)) {
+    const error = new Error('HEAD did not resolve to a commit SHA')
+    error.code = 'invalid_head'
+    throw error
+  }
+  await run(['cat-file', '-e', commit + '^{commit}'])
+  return commit
+}
+
+async function resolveUpstreamRef(run) {
+  try {
+    const symbolic = trimOutput(await run(['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD']))
+    if (symbolic.startsWith('refs/remotes/')) {
+      const ref = symbolic.slice('refs/remotes/'.length)
+      await run(['rev-parse', '--verify', '--quiet', ref + '^{commit}'])
+      return ref
+    }
+  } catch {
+  }
+  for (const candidate of ['origin/main', 'origin/master']) {
+    try {
+      await run(['rev-parse', '--verify', '--quiet', candidate + '^{commit}'])
+      return candidate
+    } catch {
+    }
+  }
+  return null
+}
+
+async function resolveDeliveryBase(run, commit, recordedBase) {
+  if (isSha(recordedBase)) {
+    try {
+      await run(['cat-file', '-e', recordedBase + '^{commit}'])
+      return { ok: true, base: recordedBase, source: 'recorded' }
+    } catch (error) {
+      const classified = classifyGitFailure(error, 'recorded delivery base is missing')
+      return {
+        ok: false,
+        reason: classified.tooLarge
+          ? classified.reason
+          : 'recorded delivery base ' + recordedBase + ' is missing: ' + classified.reason,
+      }
+    }
+  }
+  const upstream = await resolveUpstreamRef(run)
+  if (!upstream) {
+    return {
+      ok: false,
+      reason: 'delivery base is missing: no recorded run base and origin/HEAD, origin/main, or origin/master could not be resolved',
+    }
+  }
+  try {
+    const base = trimOutput(await run(['merge-base', commit, upstream]))
+    if (!isSha(base)) {
+      return { ok: false, reason: 'delivery base is missing: merge-base with ' + upstream + ' did not resolve to a commit SHA' }
+    }
+    return { ok: true, base, source: 'merge-base' }
+  } catch (error) {
+    const classified = classifyGitFailure(error, 'could not compute merge-base')
+    return {
+      ok: false,
+      reason: classified.tooLarge
+        ? classified.reason
+        : 'delivery base is missing: could not compute merge-base with ' + upstream + ': ' + classified.reason,
+    }
+  }
+}
+
+async function capturePatch(run, base, commit) {
+  const range = base + '..' + commit
+  const buffer = { maxBuffer: DELIVERY_PATCH_MAX + 65536 }
+  const log = trimOutput(await run(['log', '--oneline', '--no-color', range], buffer))
+  const stat = trimOutput(await run(['diff', '--no-color', '--stat', range], buffer))
+  const diff = trimOutput(await run(['diff', '--no-color', range], buffer))
   let extra = ''
   try {
-    const dirty = trimOutput(run(['status', '--porcelain']))
+    const dirty = trimOutput(await run(['status', '--porcelain']))
     if (dirty.length > 0) {
-      extra = '\n\nUncommitted changes in the executor workspace (git diff HEAD):\n' + run(['diff', '--no-color', 'HEAD'], {
-        maxBuffer: DELIVERY_PATCH_MAX + 65536,
-      })
+      extra = '\n\nUncommitted changes in the executor workspace (git diff HEAD):\n' + await run(['diff', '--no-color', 'HEAD'], buffer)
     }
   } catch (error) {
     const classified = classifyGitFailure(error, 'could not read uncommitted changes')
     if (classified.tooLarge) throw error
   }
-  return trimOutput(show) + extra
+  return [
+    'Delivered commits (' + range + '):',
+    log.length > 0 ? log : '(no commits in range)',
+    '',
+    'Diff stat:',
+    stat.length > 0 ? stat : '(no committed changes)',
+    '',
+    'Diff:',
+    diff.length > 0 ? diff : '(no committed changes)',
+  ].join('\n') + extra
 }
 
-export function captureDeliveredRevision(input = {}) {
+function gitFailure(source, fields) {
+  return {
+    kind: 'git',
+    ok: false,
+    branch: fields.branch || null,
+    commit: fields.commit || null,
+    base: fields.base || null,
+    patch: null,
+    reason: fields.reason,
+    cwd: source.cwd,
+  }
+}
+
+export async function captureDeliveryBase(input = {}) {
+  const opts = isPlainObject(input) ? input : {}
+  const source = resolveExecutorWorkspace(opts.task, opts.agents)
+  if (!source.cwd || missingRemote(source)) return { git: false, base: null, cwd: source.cwd || null }
+  const probed = await probeGit(source, runnersFrom(opts))
+  if (!probed.git || probed.error) return { git: probed.git === true, base: null, cwd: source.cwd }
+  try {
+    const base = await readHead(probed.run)
+    return { git: true, base, cwd: source.cwd }
+  } catch {
+    return { git: true, base: null, cwd: source.cwd }
+  }
+}
+
+export async function recordRunDeliveryBase(input = {}) {
+  const opts = isPlainObject(input) ? input : {}
+  const service = opts.service
+  if (!service || typeof service.setRunDeliveryBase !== 'function' || !isNonEmptyString(opts.runId)) return null
+  try {
+    const captured = await captureDeliveryBase(opts)
+    if (captured && isSha(captured.base)) {
+      service.setRunDeliveryBase(opts.runId, captured.base)
+      return captured.base
+    }
+  } catch {
+  }
+  return null
+}
+
+export async function captureDeliveredRevision(input = {}) {
   const opts = isPlainObject(input) ? input : {}
   const task = opts.task
   const agents = opts.agents
-  const runners = {
-    runLocalGit: opts.runLocalGit,
-    runRemoteGit: opts.runRemoteGit,
-  }
   const source = resolveExecutorWorkspace(task, agents)
   const none = {
     kind: 'none',
     ok: true,
     branch: null,
     commit: null,
+    base: null,
     patch: null,
     reason: null,
     cwd: source.cwd || null,
   }
   if (!source.cwd) return none
-  if (source.kind === 'remote' && (!source.agent || !isNonEmptyString(source.agent.host))) {
-    return {
-      kind: 'git',
-      ok: false,
-      branch: null,
-      commit: null,
-      patch: null,
+  if (missingRemote(source)) {
+    return gitFailure(source, {
       reason: 'remote executor is missing SSH host details, so the delivered revision cannot be read',
-      cwd: source.cwd,
-    }
+    })
   }
-  const probed = probeGit(source, runners)
+  const probed = await probeGit(source, runnersFrom(opts))
   if (!probed.git) return none
   if (probed.error) {
-    return {
-      kind: 'git',
-      ok: false,
-      branch: null,
-      commit: null,
-      patch: null,
-      reason: probed.error,
-      cwd: source.cwd,
-    }
+    return gitFailure(source, { reason: probed.error })
   }
   const run = probed.run
   let commit
   let branch
   try {
-    commit = trimOutput(run(['rev-parse', 'HEAD']))
-    branch = trimOutput(run(['rev-parse', '--abbrev-ref', 'HEAD']))
+    commit = await readHead(run)
+    branch = trimOutput(await run(['rev-parse', '--abbrev-ref', 'HEAD']))
   } catch (error) {
     const classified = classifyGitFailure(error, 'delivered commit is missing')
-    return {
-      kind: 'git',
-      ok: false,
-      branch: null,
-      commit: null,
-      patch: null,
+    return gitFailure(source, {
       reason: classified.tooLarge ? classified.reason : 'delivered commit is missing: ' + classified.reason,
-      cwd: source.cwd,
-    }
+    })
   }
-  if (!/^[0-9a-f]{7,64}$/i.test(commit)) {
-    return {
-      kind: 'git',
-      ok: false,
-      branch: branch || null,
-      commit: commit || null,
-      patch: null,
-      reason: 'delivered commit is missing: HEAD did not resolve to a commit SHA',
-      cwd: source.cwd,
-    }
-  }
-  try {
-    run(['cat-file', '-e', commit + '^{commit}'])
-  } catch (error) {
-    const classified = classifyGitFailure(error, 'delivered commit is missing')
-    return {
-      kind: 'git',
-      ok: false,
+  const resolved = await resolveDeliveryBase(run, commit, opts.base)
+  if (!resolved.ok) {
+    return gitFailure(source, {
       branch: branch || null,
       commit,
-      patch: null,
-      reason: 'delivered commit ' + commit + ' is missing: ' + classified.reason,
-      cwd: source.cwd,
-    }
+      reason: resolved.reason,
+    })
   }
   let patch
   try {
-    patch = capturePatch(run, commit)
+    patch = await capturePatch(run, resolved.base, commit)
   } catch (error) {
     const classified = classifyGitFailure(error, 'could not generate the delivered patch')
-    return {
-      kind: 'git',
-      ok: false,
+    return gitFailure(source, {
       branch: branch || null,
       commit,
-      patch: null,
+      base: resolved.base,
       reason: classified.tooLarge ? classified.reason : 'could not generate the delivered patch: ' + classified.reason,
-      cwd: source.cwd,
-    }
+    })
   }
   if (typeof patch !== 'string' || patch.length === 0) {
-    return {
-      kind: 'git',
-      ok: false,
+    return gitFailure(source, {
       branch: branch || null,
       commit,
-      patch: null,
-      reason: 'could not generate the delivered patch for commit ' + commit,
-      cwd: source.cwd,
-    }
+      base: resolved.base,
+      reason: 'could not generate the delivered patch for ' + resolved.base + '..' + commit,
+    })
   }
   if (patch.length > DELIVERY_PATCH_MAX) {
-    return {
-      kind: 'git',
-      ok: false,
+    return gitFailure(source, {
       branch: branch || null,
       commit,
-      patch: null,
+      base: resolved.base,
       reason: 'delivered diff is too large to attach (' + patch.length + ' characters, limit ' + DELIVERY_PATCH_MAX + ')',
-      cwd: source.cwd,
-    }
+    })
   }
   return {
     kind: 'git',
     ok: true,
     branch: branch || 'HEAD',
     commit,
+    base: resolved.base,
     patch,
     reason: null,
     cwd: source.cwd,
@@ -284,11 +377,13 @@ export function captureDeliveredRevision(input = {}) {
 export function publicDelivery(delivery) {
   if (!isPlainObject(delivery) || (delivery.kind !== 'git' && delivery.kind !== 'none')) return null
   if (delivery.kind === 'none') return { kind: 'none', branch: null, commit: null }
-  return {
+  const view = {
     kind: 'git',
     branch: typeof delivery.branch === 'string' && delivery.branch.length > 0 ? delivery.branch : null,
     commit: typeof delivery.commit === 'string' && delivery.commit.length > 0 ? delivery.commit : null,
   }
+  if (typeof delivery.base === 'string' && delivery.base.length > 0) view.base = delivery.base
+  return view
 }
 
 export function normalizeDelivery(raw) {

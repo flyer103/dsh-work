@@ -165,11 +165,14 @@ export function buildReviewPrompt({ task, delivery } = {}) {
   if (isPlainObject(delivery) && delivery.kind === 'git' && delivery.ok !== false && isNonEmptyString(delivery.commit)) {
     lines.push(
       '',
-      'Delivered revision (authoritative; review this exact commit, not your local checkout):',
+      'Delivered revision (authoritative; review this exact commit range, not your local checkout):',
       'Branch: ' + String(delivery.branch || 'HEAD'),
       'Commit: ' + String(delivery.commit),
+    )
+    if (isNonEmptyString(delivery.base)) lines.push('Base: ' + String(delivery.base))
+    lines.push(
       '',
-      'The Host captured this revision from the executor workspace and attached the commit patch below.',
+      'The Host captured this revision from the executor workspace and attached the delivered diff from the run base to HEAD.',
       'Do not fetch, checkout, reset, commit, or otherwise change git state.',
       'A missing commit in your own working directory is not a review failure.',
       'If you cannot review this delivered work, end with REVIEW_VERDICT: unavailable and explain why.',
@@ -522,40 +525,63 @@ export function createReviewService(options = {}) {
     if (existing.some((review) => review.status === 'running' && review.resultCompletedAt === resultCompletedAt)) {
       fail('review_running', 'an agent review is already running for this task')
     }
-    let delivery
-    try {
-      delivery = captureDelivery({ task, agents })
-    } catch (error) {
-      delivery = {
-        kind: 'git',
-        ok: false,
-        branch: null,
-        commit: null,
-        patch: null,
-        reason: 'could not capture the delivered revision: ' + errorMessage(error),
-      }
-    }
-    const storedDelivery = publicDelivery(delivery)
     const records = []
     for (const agent of selected) {
-      const record = service.addReview({
+      records.push(service.addReview({
         taskId,
         resultCompletedAt,
         reviewerId: agent.id,
         reviewerName: agent.name,
         kind: agent.kind,
         trigger,
-        delivery: storedDelivery,
-      })
+      }))
+    }
+    const work = captureAndLaunch(task, selected, records).catch(() => {}).finally(() => {
+      pending.delete(work)
+    })
+    pending.add(work)
+    return records
+  }
+
+  async function captureAndLaunch(task, selected, records) {
+    let delivery
+    try {
+      const recordedBase = typeof service.getRunDeliveryBase === 'function' ? service.getRunDeliveryBase(task.id) : null
+      delivery = await captureDelivery({ task, agents, base: recordedBase })
+    } catch (error) {
+      delivery = {
+        kind: 'git',
+        ok: false,
+        branch: null,
+        commit: null,
+        base: null,
+        patch: null,
+        reason: 'could not capture the delivered revision: ' + errorMessage(error),
+      }
+    }
+    const storedDelivery = publicDelivery(delivery)
+    for (let index = 0; index < records.length; index += 1) {
+      const record = records[index]
+      const agent = selected[index]
+      let current
+      try {
+        current = service.getReview(record.id)
+      } catch {
+        current = null
+      }
+      if (!current || current.status !== 'running') continue
+      if (storedDelivery && typeof service.attachReviewDelivery === 'function') {
+        try {
+          service.attachReviewDelivery(record.id, storedDelivery)
+        } catch {
+        }
+      }
       if (delivery && delivery.kind === 'git' && delivery.ok === false) {
         recordUnavailable(record, delivery, unavailableReason(delivery))
-        records.push(service.getReview(record.id) || record)
       } else {
-        records.push(record)
         launch(record, agent, task, delivery)
       }
     }
-    return records
   }
 
   function cancelTask(taskId) {

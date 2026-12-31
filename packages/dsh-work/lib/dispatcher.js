@@ -1,4 +1,5 @@
 import { WorkBoardError, errorMessage } from './errors.js'
+import { recordRunDeliveryBase } from './delivery.js'
 
 export const WORKER_ACTOR_NAME = 'dsh-work worker'
 
@@ -179,6 +180,10 @@ export function createDispatcher(options = {}) {
       runId = claimed.task.activeRunId
       task = claimed.task
     }
+    const captureTask = isNonEmptyString(cwd)
+      ? { ...task, workspace: { ...(task.workspace || {}), cwd } }
+      : task
+    await recordRunDeliveryBase({ service, task: captureTask, agents: [], runId })
     const text = buildWorkerPrompt({ task, runId, leaseToken, feedback })
     try {
       await promptSession(controller, {

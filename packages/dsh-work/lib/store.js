@@ -131,6 +131,7 @@ function normalizeRun(id, raw) {
   if (typeof raw.error === 'string') run.error = raw.error
   if (typeof raw.reason === 'string') run.reason = raw.reason
   if (isPlainObject(raw.question)) run.question = clone(raw.question)
+  if (typeof raw.deliveryBase === 'string' && /^[0-9a-f]{7,64}$/i.test(raw.deliveryBase)) run.deliveryBase = raw.deliveryBase
   run.leaseToken = typeof raw.leaseToken === 'string' ? raw.leaseToken : ''
   run.leaseMs = typeof raw.leaseMs === 'number' && Number.isInteger(raw.leaseMs) && raw.leaseMs > 0 ? raw.leaseMs : 300000
   return run

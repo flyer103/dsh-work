@@ -485,8 +485,46 @@ export class WorkBoardService {
           branch: typeof input.delivery.branch === 'string' && input.delivery.branch.length > 0 ? input.delivery.branch : null,
           commit: typeof input.delivery.commit === 'string' && input.delivery.commit.length > 0 ? input.delivery.commit : null,
         }
+        if (typeof input.delivery.base === 'string' && input.delivery.base.length > 0) record.delivery.base = input.delivery.base
       }
       this._state.reviews[id] = record
+      return clone(record)
+    })
+  }
+
+  setRunDeliveryBase(runId, sha) {
+    if (!isNonEmptyString(runId)) fail('invalid_input', 'runId must be a non-empty string')
+    if (typeof sha !== 'string' || !/^[0-9a-f]{7,64}$/i.test(sha)) fail('invalid_input', 'delivery base must be a commit SHA')
+    const run = this._state.runs[runId]
+    if (!run) fail('invalid_input', 'run not found: ' + runId)
+    return this._mutate(() => {
+      run.deliveryBase = sha
+      return sha
+    })
+  }
+
+  getRunDeliveryBase(taskId) {
+    if (!isNonEmptyString(taskId)) fail('invalid_input', 'taskId must be a non-empty string')
+    const runs = Object.values(this._state.runs)
+      .filter((run) => run.taskId === taskId && run.status === 'completed')
+      .sort((a, b) => (a.startedAt - b.startedAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    const run = runs.length > 0 ? runs[runs.length - 1] : null
+    return run && typeof run.deliveryBase === 'string' && run.deliveryBase.length > 0 ? run.deliveryBase : null
+  }
+
+  attachReviewDelivery(reviewId, delivery) {
+    if (!isNonEmptyString(reviewId)) fail('invalid_input', 'reviewId must be a non-empty string')
+    const reviews = this._reviewRecords()
+    const record = reviews[reviewId]
+    if (!record) fail('invalid_input', 'review not found: ' + reviewId)
+    if (!isPlainObject(delivery) || (delivery.kind !== 'git' && delivery.kind !== 'none')) return clone(record)
+    return this._mutate(() => {
+      record.delivery = {
+        kind: delivery.kind,
+        branch: typeof delivery.branch === 'string' && delivery.branch.length > 0 ? delivery.branch : null,
+        commit: typeof delivery.commit === 'string' && delivery.commit.length > 0 ? delivery.commit : null,
+      }
+      if (typeof delivery.base === 'string' && delivery.base.length > 0) record.delivery.base = delivery.base
       return clone(record)
     })
   }

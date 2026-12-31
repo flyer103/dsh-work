@@ -1,4 +1,5 @@
 import { WorkBoardError } from './errors.js'
+import { recordRunDeliveryBase } from './delivery.js'
 
 export const TOOL_NAMES = Object.freeze([
   'work_create',
@@ -124,6 +125,7 @@ export function createWorkTools(options = {}) {
   if (!service || typeof service.getTask !== 'function' || typeof service.claimTask !== 'function') {
     throw new TypeError('createWorkTools requires a WorkBoardService')
   }
+  const getAgents = options && typeof options.getAgents === 'function' ? options.getAgents : () => []
 
   function activeRunId(taskId) {
     const view = service.getTask(taskId)
@@ -219,7 +221,14 @@ export function createWorkTools(options = {}) {
       const input = requireArgs(args)
       const claimOptions = { actor }
       if (input.leaseMs !== undefined) claimOptions.leaseMs = input.leaseMs
-      return service.claimTask(input.taskId, claimOptions)
+      const claimed = service.claimTask(input.taskId, claimOptions)
+      await recordRunDeliveryBase({
+        service,
+        task: claimed.task,
+        agents: getAgents(),
+        runId: claimed.task.activeRunId,
+      })
+      return claimed
     },
   }
 

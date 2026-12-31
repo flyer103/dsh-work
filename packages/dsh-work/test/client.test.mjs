@@ -313,7 +313,7 @@ test('filter groups, live counts, and post-action filter switching', () => {
   const { mod } = loadClient()
   const api = mod.__internals
   assert.deepEqual(Array.from(api.FILTERS), ['active', 'completed', 'all'])
-  assert.deepEqual(api.statusesForFilter('active'), ['open', 'in_progress', 'review', 'blocked'])
+  assert.deepEqual(api.statusesForFilter('active'), ['blocked', 'review', 'open', 'in_progress'])
   assert.deepEqual(api.statusesForFilter('completed'), ['done', 'cancelled'])
   assert.deepEqual(api.statusesForFilter('all'), Array.from(api.STATUSES))
   assert.deepEqual(api.statusesForFilter('unknown'), [])
@@ -425,7 +425,7 @@ test('escape, focus, and modal disclosure helpers are pure and tolerant', () => 
 test('client source and CSS encode the HIG interaction contract', () => {
   const { mod } = loadClient()
   const api = mod.__internals
-  const names = ['API_STATE', 'API_TASK', 'API_ACTION', 'GUARD_HEADERS', 'POLL_MS', 'STATUSES', 'PRIORITIES', 'RUN_STATUSES', 'ACTIONS_BY_STATUS', 'EN', 'ZH', 'CSS', 'readJsonResponse', 'requestJson', 'loadState', 'loadTask', 'buildCreateTaskPayload', 'createTask', 'buildAssignPayload', 'assignTask', 'buildUpdatePayload', 'updateTask', 'buildStartPayload', 'startTask', 'buildRunAgentPayload', 'runAgent', 'buildSetTaskAgentsPayload', 'setTaskAgents', 'buildRejectPayload', 'rejectTask', 'acceptTask', 'unblockTask', 'cancelTask', 'actionsForStatus', 'capabilities', 'computeStats', 'formatActor', 'formatAssignee', 'formatWorkspace', 'formatArtifact', 'summarizeEventData', 'isSafeHttpUrl', 'renderMarkdown', 'firstContentLine', 'cardSnippet', 'detailSectionOrder', 'taskHasBlockQuestion', 'isLongSection', 'MarkdownView', 'CollapsibleBlock', 'MarkdownSection', 'workspaceOptionValue', 'toTaskWorkspace', 'compareTasks', 'copyText', 'WorkBoardPage', 'TaskDetail', 'TaskBoard', 'TaskCard', 'CreateTaskForm', 'WorkBoardIcon', 'FILTERS', 'FILTER_STATUSES', 'statusesForFilter', 'statusInFilter', 'tasksForFilter', 'filterCounts', 'filterAfterAction', 'normalizeAssigneeKind', 'assignedSessionId', 'discoverAgents', 'saveEnvironment', 'deleteEnvironment', 'environmentList', 'environmentById', 'environmentSummary', 'agentEnvironmentId', 'agentEnvironment', 'agentEnvironmentName', 'agentSelectionLabel', 'buildEnvironmentDiscovery', 'executionActorForAgent', 'agentCanClaimTask', 'eligibleAgentsForTask', 'taskAgentSelection', 'selectedReviewAgentIds', 'defaultExecutionAgentId', 'reviewSelectionPatch', 'reviewAgentIdsForRun', 'agentInvocationForPreset', 'agentPresetFor', 'agentSummary', 'primaryActionForStatus', 'actionGroupsForTask', 'escapeAction', 'focusElement', 'restoreFocus', 'NewTaskSheet', 'AgentsSettingsPage']
+  const names = ['API_STATE', 'API_TASK', 'API_ACTION', 'GUARD_HEADERS', 'POLL_MS', 'STATUSES', 'PRIORITIES', 'RUN_STATUSES', 'ACTIONS_BY_STATUS', 'EN', 'ZH', 'CSS', 'readJsonResponse', 'requestJson', 'loadState', 'loadTask', 'buildCreateTaskPayload', 'createTask', 'buildAssignPayload', 'assignTask', 'buildUpdatePayload', 'updateTask', 'buildStartPayload', 'startTask', 'buildRunAgentPayload', 'runAgent', 'buildSetTaskAgentsPayload', 'setTaskAgents', 'buildRejectPayload', 'rejectTask', 'acceptTask', 'unblockTask', 'cancelTask', 'actionsForStatus', 'capabilities', 'computeStats', 'formatActor', 'formatAssignee', 'formatWorkspace', 'formatArtifact', 'summarizeEventData', 'formatTimestamp', 'uiLocale', 'isSafeHttpUrl', 'renderMarkdown', 'firstContentLine', 'cardSnippet', 'detailSectionOrder', 'taskHasBlockQuestion', 'isLongSection', 'MarkdownView', 'CollapsibleBlock', 'MarkdownSection', 'workspaceOptionValue', 'toTaskWorkspace', 'compareTasks', 'copyText', 'WorkBoardPage', 'TaskDetail', 'TaskBoard', 'TaskCard', 'CreateTaskForm', 'WorkBoardIcon', 'FILTERS', 'FILTER_STATUSES', 'statusesForFilter', 'statusInFilter', 'tasksForFilter', 'filterCounts', 'filterAfterAction', 'normalizeAssigneeKind', 'assignedSessionId', 'discoverAgents', 'saveEnvironment', 'deleteEnvironment', 'environmentList', 'environmentById', 'environmentSummary', 'agentEnvironmentId', 'agentEnvironment', 'agentEnvironmentName', 'agentSelectionLabel', 'buildEnvironmentDiscovery', 'executionActorForAgent', 'agentCanClaimTask', 'eligibleAgentsForTask', 'taskAgentSelection', 'selectedReviewAgentIds', 'defaultExecutionAgentId', 'reviewSelectionPatch', 'reviewAgentIdsForRun', 'agentInvocationForPreset', 'agentPresetFor', 'agentSummary', 'primaryActionForStatus', 'actionGroupsForTask', 'escapeAction', 'focusElement', 'restoreFocus', 'NewTaskSheet', 'AgentsSettingsPage']
   for (const name of names) {
     assert.ok(Object.prototype.hasOwnProperty.call(api, name), 'missing export ' + name)
   }
@@ -453,10 +453,12 @@ test('client source and CSS encode the HIG interaction contract', () => {
   assert.ok(api.CSS.includes('grid-auto-flow: column'))
   assert.ok(api.CSS.includes('minmax(15.5rem, 1fr)'))
   assert.ok(api.CSS.includes('overflow-x: auto'))
-  assert.ok(api.CSS.includes('max-width: 1279px'))
+  assert.ok(!api.CSS.includes('max-width: 1279px'))
   assert.ok(api.CSS.includes('max-width: 899px'))
   assert.ok(api.CSS.includes('max-width: 559px'))
-  assert.ok(api.CSS.includes('23.75rem'))
+  assert.ok(api.CSS.includes('31.25rem'))
+  assert.ok(api.CSS.includes('minmax(16.5rem, 1fr)'))
+  assert.ok(api.CSS.includes('minmax(15.5rem, 15.5rem)'))
   assert.ok(api.CSS.includes('position: sticky'))
   assert.ok(api.CSS.includes(':focus-visible'))
   assert.ok(!/\.dw-stat(?:s|\b|--)/.test(api.CSS), 'decorative stat pills must be removed')
@@ -579,7 +581,7 @@ test('updateTask posts the update payload to the action route', async () => {
 test('agent review helpers, locale keys and review surface are present', async () => {
   const { mod } = loadClient()
   const api = mod.__internals
-  for (const key of ['review.title', 'review.empty', 'review.hint', 'review.run', 'review.started', 'review.output', 'review.kind.local', 'review.kind.remote', 'review.status.running', 'review.status.completed', 'review.status.failed', 'review.status.timeout', 'review.status.cancelled', 'review.verdict.pass', 'review.verdict.fail', 'review.verdict.unknown', 'review.trigger.auto', 'review.trigger.manual', 'review.selectionLabel', 'review.selectionHint', 'review.selectionEmpty', 'review.selectionSaved', 'execution.title', 'execution.output', 'execution.status.running', 'execution.status.completed', 'execution.status.blocked', 'execution.status.failed', 'execution.status.timeout', 'execution.status.cancelled', 'action.reviewStarted']) {
+  for (const key of ['review.title', 'review.empty', 'review.hint', 'review.run', 'review.started', 'review.output', 'review.kind.local', 'review.kind.remote', 'review.status.running', 'review.status.completed', 'review.status.failed', 'review.status.timeout', 'review.status.cancelled', 'review.verdict.pass', 'review.verdict.fail', 'review.verdict.unknown', 'review.trigger.auto', 'review.trigger.manual', 'review.selectionLabel', 'review.selectionSummary', 'review.selectionHint', 'review.selectionEmpty', 'review.selectionSaved', 'execution.title', 'execution.output', 'execution.status.running', 'execution.status.completed', 'execution.status.blocked', 'execution.status.failed', 'execution.status.timeout', 'execution.status.cancelled', 'action.reviewStarted', 'action.rejectDefault']) {
     assert.ok(Object.prototype.hasOwnProperty.call(api.EN, key), 'missing EN key ' + key)
     assert.ok(Object.prototype.hasOwnProperty.call(api.ZH, key), 'missing ZH key ' + key)
   }
@@ -862,9 +864,9 @@ test('blocked detail with a question leads with answer and hides unblock from th
       }],
       events: [],
     },
-    reviews: [],
+    reviews: [{ id: 'rev_old', reviewerId: 'local-codex', reviewerName: 'Codex CLI', status: 'completed', verdict: 'fail', summary: '上一轮需要补充权限口径。' }],
     executions: [],
-    agents: [],
+    agents: [{ id: 'local-codex', name: 'Codex CLI', kind: 'local' }],
   }))
   const text = collectTreeText(tree)
   assert.ok(text.includes('回答并继续'))
@@ -885,6 +887,17 @@ test('blocked detail with a question leads with answer and hides unblock from th
   assert.ok(titles.indexOf('任务描述与运行信息') < titles.findIndex(function (title) { return title.indexOf('活动记录') === 0 }))
   assert.ok(!titles.includes('结果'))
   assert.ok(text.includes('需要一份安全说明'))
+  let reviewsDetails = null
+  walkTree(tree, function (entry) {
+    const className = entry.props && entry.props.className ? String(entry.props.className) : ''
+    if (entry.type === 'details' && className.indexOf('dw-reviews') !== -1) reviewsDetails = entry
+  })
+  assert.ok(reviewsDetails)
+  assert.equal(reviewsDetails.props.open, undefined)
+  assert.ok(titles.includes('Agent 评审'))
+  assert.ok(text.indexOf('请确认按哪种口径撰写？') < text.indexOf('Agent 评审'))
+  assert.ok(text.indexOf('回答并继续') < text.indexOf('Agent 评审'))
+  assert.ok(text.indexOf('Agent 评审') < text.indexOf('任务描述与运行信息'))
 })
 
 test('review detail shows result and reviews before the collapsed description', () => {
@@ -921,11 +934,20 @@ test('review detail shows result and reviews before the collapsed description', 
   }))
   const titles = sectionTitles(tree)
   assert.equal(titles[0], '结果')
-  assert.equal(titles[1], '智能体评审')
+  assert.equal(titles[1], 'Agent 评审')
   assert.ok(titles.includes('任务描述与运行信息'))
   assert.ok(titles.indexOf('结果') < titles.indexOf('任务描述与运行信息'))
-  assert.ok(titles.indexOf('智能体评审') < titles.indexOf('任务描述与运行信息'))
+  assert.ok(titles.indexOf('Agent 评审') < titles.indexOf('任务描述与运行信息'))
   const text = collectTreeText(tree)
+  let headerText = ''
+  walkTree(tree, function (entry) {
+    if (entry.props && entry.props.className === 'dw-detail-head') headerText = collectTreeText(entry)
+  })
+  assert.ok(headerText.includes('增加可见重试'))
+  assert.ok(!headerText.includes('task_review'))
+  assert.ok(!headerText.includes('修订号'))
+  assert.ok(text.includes('评审 Agent：1 个已选'))
+  assert.ok(!text.includes('local-codex'))
   assert.ok(text.includes('已加上超时重试。'))
   assert.ok(text.includes('驳回并返工…'))
   assert.ok(!text.includes('当前状态没有可执行的操作。'))
@@ -961,4 +983,43 @@ test('open detail keeps the description visible and omits the empty-action line'
   assert.equal(api.ZH['filter.active'], '未结束')
   assert.equal(api.EN['filter.active'], 'Active')
   assert.ok(!source.includes("t('detail.noActions')"))
+})
+
+test('active columns, timestamps, event values, and card chrome follow the visual contract', () => {
+  const { mod } = loadClient()
+  const api = mod.__internals
+  const tZh = function (key) { return api.ZH[key] || key }
+  const tEn = function (key) { return api.EN[key] || key }
+  assert.equal(api.uiLocale(tZh), 'zh-CN')
+  assert.equal(api.uiLocale(tEn), 'en-US')
+  const stamp = Date.UTC(2026, 11, 30, 13, 56)
+  const zhStamp = api.formatTimestamp(stamp, 'zh-CN')
+  assert.match(zhStamp, /^2026\/12\/3[01] \d{2}:\d{2}$/)
+  assert.equal(api.summarizeEventData({ data: { reason: 'changes requested' } }, tZh), '需要修改')
+  assert.equal(api.summarizeEventData({ data: { reason: 'cancelled' } }, tZh), '已取消')
+  assert.equal(api.summarizeEventData({ data: { reason: 'changes requested' } }, tEn), 'Changes requested')
+  const card = expandTree(api.TaskCard({
+    t: tZh,
+    selected: true,
+    task: { id: 't1', title: '整理说明', status: 'open', priority: 'normal', attempts: 1 },
+  }))
+  const cardText = collectTreeText(card)
+  assert.ok(!cardText.includes('待领取'))
+  assert.ok(!cardText.includes('普通'))
+  assert.ok(!cardText.includes('已选中'))
+  assert.equal(card.props['aria-pressed'], 'true')
+  const highCard = expandTree(api.TaskCard({
+    t: tZh,
+    task: { id: 't2', title: '紧急修复', status: 'blocked', priority: 'high', attempts: 2, lastError: '需要确认口径' },
+  }))
+  const highText = collectTreeText(highCard)
+  assert.ok(highText.includes('高'))
+  assert.ok(highText.includes('提问：需要确认口径'))
+  assert.ok(!source.includes('智能体'))
+  assert.ok(!source.includes('进入 review'))
+  assert.equal(api.ZH['review.selectionSummary'], '评审 Agent：{count} 个已选')
+  assert.equal(api.ZH['review.title'], 'Agent 评审')
+  assert.equal(api.EN['review.title'], 'Agent reviews')
+  assert.ok(!api.CSS.includes('text-transform: uppercase'))
+  assert.equal(api.ZH['agents.hint'].includes('之后可在任务执行与评审时选择使用这些 Agent'), true)
 })

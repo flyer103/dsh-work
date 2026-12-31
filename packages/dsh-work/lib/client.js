@@ -28,7 +28,7 @@ window.__ModuleLoader__.load({
     }
     const FILTERS = ['active', 'completed', 'all']
     const FILTER_STATUSES = {
-      active: ['open', 'in_progress', 'review', 'blocked'],
+      active: ['blocked', 'review', 'open', 'in_progress'],
       completed: ['done', 'cancelled'],
       all: ['open', 'in_progress', 'review', 'blocked', 'done', 'cancelled'],
     }
@@ -209,6 +209,7 @@ window.__ModuleLoader__.load({
         started: 'Agent review started.',
         output: 'Output',
         selectionLabel: 'Review agents',
+        selectionSummary: 'Review agents: {count} selected',
         selectionHint: 'Selected agents run automatically when this task enters review. Reviews are advisory.',
         selectionEmpty: 'No review agents selected. Automatic review is skipped and manual review is disabled until you select at least one.',
         selectionSaved: 'Review agents updated.',
@@ -382,6 +383,7 @@ window.__ModuleLoader__.load({
         rejectTask: 'Reject & rework',
         rejectReasonLabel: 'Rejection reason (optional)',
         rejectReasonPlaceholder: 'What needs to change?',
+        rejectDefault: 'Changes requested',
         unblock: 'Unblock',
         unblockWithoutAnswer: 'Unblock without answering',
         answerResume: 'Answer and resume',
@@ -482,7 +484,7 @@ window.__ModuleLoader__.load({
       assignee: {
         unassigned: '未分配',
         kind: {
-          agent: '智能体',
+          agent: 'Agent',
           session: '会话',
           human: '人工',
           system: '系统',
@@ -567,14 +569,15 @@ window.__ModuleLoader__.load({
         },
       },
       review: {
-        title: '智能体评审',
-        empty: '还没有智能体评审。',
+        title: 'Agent 评审',
+        empty: '还没有 Agent 评审。',
         hint: '评审仅供参考，不会阻断人工验收。',
-        run: '发起智能体评审',
-        started: '智能体评审已启动。',
+        run: '发起 Agent 评审',
+        started: 'Agent 评审已启动。',
         output: '输出',
         selectionLabel: '评审 Agent',
-        selectionHint: '选中的 Agent 会在任务进入 review 时自动运行；评审仅供参考。',
+        selectionSummary: '评审 Agent：{count} 个已选',
+        selectionHint: '选中的 Agent 会在任务进入待验收时自动运行；评审仅供参考。',
         selectionEmpty: '未选择评审 Agent。自动评审会被跳过，手动评审也已被禁用；请至少选择一个。',
         selectionSaved: '评审 Agent 已更新。',
         kind: {
@@ -631,7 +634,7 @@ window.__ModuleLoader__.load({
       },
       agents: {
         title: 'Agent 管理',
-        hint: '将每个 CLI Agent 绑定到环境，之后可在任务执行与评审时选择使用；修改对新运行立即生效。',
+        hint: '将每个 CLI Agent 绑定到环境。之后可在任务执行与评审时选择使用这些 Agent；修改对新运行立即生效。',
         loading: '正在读取 Agent…',
         empty: '还没有配置 Agent。',
         add: '新增 Agent',
@@ -727,9 +730,9 @@ window.__ModuleLoader__.load({
         assignOpen: '分配…',
         assignHint: '分配不会启动任务；请使用“运行”，或让已分配的会话自行领取。',
         assignKindLabel: '负责人类型',
-        assigneeIdLabel: '智能体或会话 ID',
-        assigneeIdPlaceholder: '智能体或会话 ID',
-        assigneeIdHint: '请填写智能体或会话的 DSH 会话 ID。',
+        assigneeIdLabel: 'Agent 或会话 ID',
+        assigneeIdPlaceholder: 'Agent 或会话 ID',
+        assigneeIdHint: '请填写 Agent 或会话的 DSH 会话 ID。',
         assign: '分配',
         editOpen: '编辑任务…',
         editHeading: '编辑任务',
@@ -747,6 +750,7 @@ window.__ModuleLoader__.load({
         rejectTask: '驳回并返工',
         rejectReasonLabel: '驳回原因（可选）',
         rejectReasonPlaceholder: '需要修改什么？',
+        rejectDefault: '需要修改',
         unblock: '解除阻塞',
         unblockWithoutAnswer: '不回答，直接解除阻塞',
         answerResume: '回答并继续',
@@ -763,7 +767,7 @@ window.__ModuleLoader__.load({
         cancel: '取消任务',
         working: '处理中…',
         needSession: '请先填写已有会话 ID。',
-        needAssignee: '请先填写智能体或会话 ID。',
+        needAssignee: '请先填写 Agent 或会话 ID。',
         created: '任务已创建。',
         started: '已在会话 {sessionId} 中启动。',
         assigned: '任务已分配。',
@@ -771,7 +775,7 @@ window.__ModuleLoader__.load({
         rejected: '任务已退回修改。',
         unblocked: '任务已解除阻塞。',
         cancelled: '任务已取消。',
-        reviewStarted: '智能体评审已启动。',
+        reviewStarted: 'Agent 评审已启动。',
         done: '操作完成。',
       },
     }
@@ -794,18 +798,16 @@ window.__ModuleLoader__.load({
       .dw-root { position: relative; box-sizing: border-box; height: 100%; min-height: 0; overflow: hidden; color: var(--dsw-alias-label-primary, #20242a); background: var(--dsw-alias-bg-base, transparent); }
       .dw-root *, .dw-root *::before, .dw-root *::after { box-sizing: border-box; }
       .dw-sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-      .dw-page { display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0; max-width: 1500px; margin: 0 auto; padding: clamp(1rem, 2.5vw, 2rem); gap: 1rem; }
-      .dw-header { display: flex; flex: none; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1rem 1.5rem; }
-      .dw-tabs { display: flex; flex: none; align-items: center; gap: 3px; margin: 0; padding: 0; overflow-x: auto; border-bottom: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.22)); }
-      .dw-tab { position: relative; display: inline-flex; flex: none; align-items: center; gap: .4375rem; margin: 0 0 -1px; padding: .625rem .875rem .6875rem; color: var(--dsw-alias-label-secondary, #6f7784); background: transparent; border: 0; border-bottom: 2px solid transparent; border-radius: .5rem .5rem 0 0; font: inherit; font-size: .84375rem; cursor: pointer; }
+      .dw-page { display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0; max-width: 1500px; margin: 0 auto; padding: clamp(.75rem, 2vw, 1.25rem); gap: .75rem; }
+      .dw-header { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem .75rem; }
+      .dw-tabs { display: inline-flex; flex: none; align-items: center; gap: .125rem; margin: 0; padding: .1875rem; overflow-x: auto; background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.08)); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.2)); border-radius: .625rem; }
+      .dw-tab { position: relative; display: inline-flex; flex: none; align-items: center; gap: .4375rem; margin: 0; padding: .3125rem .625rem; color: var(--dsw-alias-label-secondary, #6f7784); background: transparent; border: 0; border-radius: .4375rem; font: inherit; font-size: .8125rem; cursor: pointer; }
       .dw-tab:hover { color: var(--dsw-alias-label-primary, #20242a); background: var(--dsw-alias-interactive-bg-hover, rgba(127,135,148,.1)); }
-      .dw-tab[aria-selected="true"] { color: var(--dsw-alias-label-primary, #20242a); border-bottom-color: var(--dsw-alias-brand-primary, #4b63d8); font-weight: 600; }
+      .dw-tab[aria-selected="true"] { color: var(--dsw-alias-label-primary, #20242a); background: var(--dsw-alias-bg-layer-1, #fff); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
       .dw-tab:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary, #4b63d8); outline-offset: 2px; }
-      .dw-header-main { flex: 1 1 16rem; min-width: 0; }
-      .dw-eyebrow { margin: 0 0 .375rem; color: var(--dsw-alias-brand-primary, #4b63d8); font-size: .6875rem; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; }
-      .dw-title { margin: 0; font-size: 1.75rem; font-weight: 600; line-height: 1.2; letter-spacing: -.01em; overflow-wrap: anywhere; }
-      .dw-subtitle { margin: .5rem 0 0; color: var(--dsw-alias-label-secondary, #68707c); font-size: .875rem; line-height: 1.5; }
-      .dw-header-actions { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: .5rem; }
+      .dw-header-main { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; min-width: 0; }
+      .dw-title { margin: 0; font-size: 1.25rem; font-weight: 600; line-height: 1.2; letter-spacing: -.01em; overflow-wrap: anywhere; }
+      .dw-header-actions { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: .5rem; margin-left: auto; }
       .dw-toolbar { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: .75rem; min-width: 0; }
       .dw-filter { display: inline-flex; align-items: center; gap: .25rem; max-width: 100%; padding: .25rem; overflow-x: auto; background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.08)); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.2)); border-radius: .75rem; }
       .dw-filter-button { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: .375rem; min-height: 2rem; padding: .375rem .75rem; color: var(--dsw-alias-label-secondary, #68707c); background: transparent; border: 1px solid transparent; border-radius: .5625rem; font: inherit; font-size: .8125rem; line-height: 1.4; white-space: nowrap; cursor: pointer; transition: background-color .15s ease, color .15s ease, border-color .15s ease; }
@@ -854,10 +856,11 @@ window.__ModuleLoader__.load({
       .dw-empty-body { max-width: 35rem; margin: 0; color: var(--dsw-alias-label-secondary, #68707c); font-size: .875rem; line-height: 1.6; }
       .dw-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; margin-top: .5rem; }
       .dw-body { display: grid; flex: 1 1 auto; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); gap: 1rem; align-items: stretch; min-width: 0; min-height: 0; }
-      .dw-body--detail { grid-template-columns: minmax(0, 1fr) 23.75rem; }
-      .dw-board { min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; padding-bottom: .25rem; }
-      .dw-lanes { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(15.5rem, 1fr); gap: 1rem; align-items: start; min-width: 0; overflow-x: auto; padding-bottom: .5rem; }
-      .dw-lane { min-width: 0; padding: .75rem; background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.06)); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.2)); border-radius: .8125rem; }
+      .dw-body--detail { grid-template-columns: minmax(16.5rem, 1fr) minmax(24rem, 31.25rem); }
+      .dw-board { min-width: 0; min-height: 0; overflow-y: auto; overflow-x: auto; padding-bottom: .25rem; }
+      .dw-lanes { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(15.5rem, 1fr); gap: 1rem; align-items: start; min-width: min-content; overflow-x: auto; padding-bottom: .5rem; }
+      .dw-body--detail .dw-lanes { grid-auto-columns: minmax(15.5rem, 15.5rem); }
+      .dw-lane { min-width: 15.5rem; padding: .75rem; background: color-mix(in srgb, var(--dsw-alias-label-primary, #20242a) 5%, var(--dsw-alias-bg-base, #fff)); border: 0; border-radius: .8125rem; }
       .dw-lane-head { display: flex; align-items: center; gap: .4375rem; padding: .125rem .125rem .5625rem; }
       .dw-lane-dot { display: inline-block; width: .4375rem; height: .4375rem; flex: none; border-radius: 50%; background: var(--dsw-alias-label-tertiary, #8a919c); }
       .dw-lane-dot--open { background: var(--dsw-alias-brand-primary, #4b63d8); }
@@ -870,14 +873,13 @@ window.__ModuleLoader__.load({
       .dw-lane-count { margin-left: auto; min-width: 1.25rem; padding: .0625rem .375rem; color: var(--dsw-alias-label-secondary, #68707c); background: var(--dsw-alias-bg-layer-1, #fff); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.18)); border-radius: 999px; font-size: .6875rem; line-height: 1.5; text-align: center; font-variant-numeric: tabular-nums; }
       .dw-lane-cards { display: flex; flex-direction: column; gap: .5rem; }
       .dw-lane-empty { margin: 0; padding: .75rem .5rem; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .75rem; line-height: 1.5; text-align: center; }
-      .dw-card { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: .5rem; width: 100%; min-height: 2rem; padding: .75rem .875rem; color: var(--dsw-alias-label-primary, #20242a); background: var(--dsw-alias-bg-layer-1, #fff); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.22)); border-radius: .625rem; font: inherit; text-align: left; cursor: pointer; transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease; }
+      .dw-card { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: .5rem; width: 100%; min-height: 2rem; padding: .75rem .875rem; color: var(--dsw-alias-label-primary, #20242a); background: var(--dsw-alias-bg-layer-1, #fff); border: 1px solid color-mix(in srgb, var(--dsw-alias-label-primary, #20242a) 8%, transparent); border-radius: .625rem; box-shadow: 0 1px 2px rgba(0,0,0,.04); font: inherit; text-align: left; cursor: pointer; transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease; }
       .dw-card:hover { border-color: var(--dsw-alias-border-l2, rgba(127,135,148,.36)); background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.04)); }
       .dw-card--selected { border-color: var(--dsw-alias-brand-primary, #4b63d8); background: color-mix(in srgb, var(--dsw-alias-brand-primary, #4b63d8) 5%, var(--dsw-alias-bg-layer-1, #fff)); box-shadow: inset .1875rem 0 0 var(--dsw-alias-brand-primary, #4b63d8), 0 0 0 1px color-mix(in srgb, var(--dsw-alias-brand-primary, #4b63d8) 24%, transparent); }
       .dw-card-title { font-size: .9375rem; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
       .dw-card-row { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; }
       .dw-card-meta { display: flex; flex-direction: column; gap: .125rem; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .75rem; line-height: 1.45; }
       .dw-card-meta-item { overflow-wrap: anywhere; }
-      .dw-card-flag { color: var(--dsw-alias-brand-primary, #4b63d8); font-size: .6875rem; font-weight: 600; line-height: 1.4; }
       .dw-card-attempt { color: var(--dsw-alias-label-secondary, #68707c); font-size: .6875rem; font-weight: 600; line-height: 1.4; }
       .dw-card-snippet { display: block; overflow: hidden; color: var(--dsw-alias-label-secondary, #68707c); font-size: .75rem; line-height: 1.45; white-space: nowrap; text-overflow: ellipsis; }
       .dw-priority { display: inline-flex; align-items: center; align-self: flex-start; padding: .0625rem .4375rem; border: 1px solid transparent; border-radius: 999px; font-size: .6875rem; font-weight: 600; line-height: 1.6; white-space: nowrap; }
@@ -891,14 +893,13 @@ window.__ModuleLoader__.load({
       .dw-detail-head-top { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; }
       .dw-detail-head-main { flex: 1 1 auto; min-width: 0; }
       .dw-detail-title { margin: .5rem 0 0; font-size: 1.125rem; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
-      .dw-detail-idline { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem .75rem; margin-top: .5rem; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .75rem; line-height: 1.45; }
       .dw-detail-badges { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; min-width: 0; }
       .dw-detail-actions { flex: none; position: sticky; top: 0; z-index: 1; padding: 1rem 1.375rem; background: var(--dsw-alias-bg-layer-1, #fff); border-bottom: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.16)); }
       .dw-detail-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: .875rem 1.375rem 1.375rem; }
       .dw-status { display: inline-flex; align-items: center; padding: .125rem .5625rem; color: var(--dsw-alias-label-secondary, #68707c); background: var(--dsw-alias-bg-layer-2, rgba(127,135,148,.1)); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.2)); border-radius: 999px; font-size: .71875rem; font-weight: 600; line-height: 1.5; white-space: nowrap; }
       .dw-section { margin-top: .875rem; padding-top: .75rem; border-top: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.16)); }
       .dw-detail-scroll > .dw-section:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
-      .dw-section-title { margin: 0 0 .5rem; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .6875rem; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; line-height: 1.4; }
+      .dw-section-title { margin: 0 0 .5rem; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .6875rem; font-weight: 650; letter-spacing: .02em; line-height: 1.4; }
       .dw-muted { margin: 0; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .8125rem; line-height: 1.55; }
       .dw-hint { margin: 0 0 .375rem; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .75rem; line-height: 1.5; overflow-wrap: anywhere; }
       .dw-detail-minilabel { color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .75rem; font-weight: 600; line-height: 1.45; }
@@ -923,7 +924,8 @@ window.__ModuleLoader__.load({
       .dw-choice-list { display: flex; flex-direction: column; gap: .375rem; margin: .5rem 0; }
       .dw-choice { display: grid; grid-template-columns: auto 1fr; gap: .25rem .5rem; align-items: start; }
       .dw-choice-label { font-weight: 600; }
-      .dw-choice-tradeoff, .dw-choice-rec { grid-column: 2; color: var(--dsw-alias-label-secondary, #5c6570); font-size: .875rem; }
+      .dw-choice-tradeoff { grid-column: 2; color: var(--dsw-alias-label-secondary, #5c6570); font-size: .875rem; }
+      .dw-choice-rec { grid-column: 2; display: inline-flex; align-items: center; justify-self: start; padding: .0625rem .375rem; color: var(--dsw-alias-label-secondary, #68707c); background: var(--dsw-alias-bg-layer-1, #fff); border: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.2)); border-radius: 999px; font-size: .6875rem; font-weight: 600; line-height: 1.5; }
       .dw-detail-actions > .dw-hint { margin: .5rem 0 0; }
       .dw-action-panel--confirm .dw-action-row { margin-top: .625rem; }
       .dw-confirm-title { margin: 0 0 .25rem; font-size: .875rem; font-weight: 600; line-height: 1.45; }
@@ -953,7 +955,8 @@ window.__ModuleLoader__.load({
       .dw-event-time { color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .6875rem; line-height: 1.45; }
       .dw-event-meta { color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .6875rem; line-height: 1.45; overflow-wrap: anywhere; }
       .dw-event-data { margin-top: .125rem; color: var(--dsw-alias-label-secondary, #68707c); font-size: .75rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
-      .dw-activity-summary { display: flex; align-items: center; gap: .5rem; min-height: 2rem; cursor: pointer; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .6875rem; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; line-height: 1.4; list-style: none; }
+      .dw-event-data .dw-md-h, .dw-event-data .dw-md-h1, .dw-event-data .dw-md-h2, .dw-event-data .dw-md-h3, .dw-event-data .dw-md-h4, .dw-event-data .dw-md-h5, .dw-event-data .dw-md-h6 { margin: .25rem 0; font-size: inherit; font-weight: 650; }
+      .dw-activity-summary { display: flex; align-items: center; gap: .5rem; min-height: 2rem; cursor: pointer; color: var(--dsw-alias-label-tertiary, #8a919c); font-size: .6875rem; font-weight: 650; letter-spacing: .02em; line-height: 1.4; list-style: none; }
       .dw-activity-summary::-webkit-details-marker { display: none; }
       .dw-activity-summary::before { content: '▸'; font-size: .75rem; letter-spacing: 0; }
       .dw-activity[open] .dw-activity-summary::before { content: '▾'; }
@@ -1039,16 +1042,14 @@ window.__ModuleLoader__.load({
       .dw-sheet-title { margin: 0; font-size: 1.125rem; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
       .dw-sheet-body { display: flex; flex: 1 1 auto; flex-direction: column; gap: .75rem; min-height: 0; padding: 0 1.5rem 1rem; overflow-y: auto; }
       .dw-sheet-foot { position: sticky; bottom: 0; display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; padding: .875rem 1.5rem 1rem; background: var(--dsw-alias-bg-layer-1, #fff); border-top: 1px solid var(--dsw-alias-border-l1, rgba(127,135,148,.16)); }
-      @media (max-width: 1279px) {
-        .dw-body--detail { grid-template-columns: minmax(0, 1fr); }
-        .dw-detail { position: absolute; top: 0; right: 0; bottom: 0; z-index: 30; width: min(26.25rem, 92vw); max-height: none; border-radius: .875rem 0 0 .875rem; box-shadow: -1rem 0 2.5rem rgba(0,0,0,.18); }
-        .dw-scrim { display: block; position: absolute; inset: 0; z-index: 29; background: color-mix(in srgb, var(--dsw-alias-label-primary, #20242a) 24%, transparent); }
-      }
       @media (max-width: 899px) {
         .dw-header { flex-direction: column; align-items: flex-start; }
-        .dw-header-actions { width: 100%; }
+        .dw-header-actions { width: 100%; margin-left: 0; }
+        .dw-body--detail { grid-template-columns: minmax(0, 1fr); }
         .dw-lanes { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: minmax(0, 1fr); overflow-x: visible; }
-        .dw-detail { width: 100%; max-width: none; border-radius: 0; }
+        .dw-lane { min-width: 0; }
+        .dw-detail { position: absolute; top: 0; right: 0; bottom: 0; z-index: 30; width: 100%; max-width: none; max-height: none; border-radius: 0; box-shadow: -1rem 0 2.5rem rgba(0,0,0,.18); }
+        .dw-scrim { display: block; position: absolute; inset: 0; z-index: 29; background: color-mix(in srgb, var(--dsw-alias-label-primary, #20242a) 24%, transparent); }
         .dw-page { gap: .75rem; padding: 1rem; }
         .dw-form-grid { grid-template-columns: minmax(0, 1fr); }
       }
@@ -1668,10 +1669,36 @@ window.__ModuleLoader__.load({
       return parts.length ? parts.join(' · ') : t('detail.none')
     }
 
-    function formatTimestamp(value) {
+    function uiLocale(t) {
+      if (typeof t === 'function' && t('title') === ZH.title) return 'zh-CN'
+      return 'en-US'
+    }
+
+    function pad2(value) {
+      return value < 10 ? '0' + String(value) : String(value)
+    }
+
+    function formatTimestamp(value, t) {
       if (typeof value !== 'number' || !isFinite(value)) return ''
       const date = new Date(value)
-      try { return date.toLocaleString() } catch (error) { return date.toISOString() }
+      const locale = typeof t === 'string' ? t : uiLocale(t)
+      if (locale === 'zh-CN' || locale === 'zh') {
+        return date.getFullYear() + '/' + pad2(date.getMonth() + 1) + '/' + pad2(date.getDate()) + ' ' + pad2(date.getHours()) + ':' + pad2(date.getMinutes())
+      }
+      try {
+        return date.toLocaleString(locale || 'en-US', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
+      } catch (error) {
+        return date.toISOString()
+      }
+    }
+
+    function localizeEventValue(value, t) {
+      if (typeof value !== 'string' || !value) return value
+      if (typeof t !== 'function') return value
+      if (value === 'changes requested') return t('action.rejectDefault')
+      if (STATUSES.indexOf(value) !== -1) return t('status.' + value)
+      if (RUN_STATUSES.indexOf(value) !== -1) return t('run.status.' + value)
+      return value
     }
 
     function formatArtifact(artifact) {
@@ -1683,17 +1710,19 @@ window.__ModuleLoader__.load({
       return label || path
     }
 
-    function summarizeEventData(event) {
+    function summarizeEventData(event, t) {
       const data = event && event.data
       if (!isObject(data)) return ''
       if (typeof data.body === 'string' && data.body) return data.body
       if (typeof data.reason === 'string' && data.reason) {
+        const reason = localizeEventValue(data.reason, t)
         if (data.question && typeof data.question === 'object' && typeof data.question.text === 'string' && data.question.text) {
-          return data.reason + ' — ' + data.question.text
+          return reason + ' — ' + data.question.text
         }
-        return data.reason
+        return reason
       }
       if (typeof data.error === 'string' && data.error) return data.error
+      if (typeof data.status === 'string' && data.status) return localizeEventValue(data.status, t)
       if (typeof data.runId === 'string' && data.runId) {
         const rest = {}
         Object.keys(data).forEach(function (key) { if (key !== 'runId') rest[key] = data[key] })
@@ -1719,6 +1748,63 @@ window.__ModuleLoader__.load({
       } catch (error) {
         return false
       }
+    }
+
+    function mdCharAt(source, index) {
+      if (index < 0 || index >= source.length) return ''
+      return source.charAt(index)
+    }
+
+    function isMdSpace(ch) {
+      return ch === '' || /\s/.test(ch)
+    }
+
+    function isMdPunct(ch) {
+      if (!ch || isMdSpace(ch)) return false
+      if (/^[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]$/.test(ch)) return true
+      try { return /\p{P}/u.test(ch) } catch (error) { return false }
+    }
+
+    function delimiterRunLength(source, index) {
+      const ch = source.charAt(index)
+      if (ch !== '*' && ch !== '_') return 0
+      let length = 1
+      while (source.charAt(index + length) === ch) length += 1
+      return length
+    }
+
+    function delimiterFlanking(source, index, length) {
+      const before = mdCharAt(source, index - 1)
+      const after = mdCharAt(source, index + length)
+      const left = !isMdSpace(after) && (!isMdPunct(after) || isMdSpace(before) || isMdPunct(before))
+      const right = !isMdSpace(before) && (!isMdPunct(before) || isMdSpace(after) || isMdPunct(after))
+      return { left: left, right: right }
+    }
+
+    function canOpenDelimiter(source, index, length, marker) {
+      const flank = delimiterFlanking(source, index, length)
+      if (marker === '_') return flank.left && (!flank.right || isMdPunct(mdCharAt(source, index - 1)))
+      return flank.left
+    }
+
+    function canCloseDelimiter(source, index, length, marker) {
+      const flank = delimiterFlanking(source, index, length)
+      if (marker === '_') return flank.right && (!flank.left || isMdPunct(mdCharAt(source, index + length)))
+      return flank.right
+    }
+
+    function findClosingDelimiter(source, from, marker, minLength) {
+      let index = from
+      while (index < source.length) {
+        if (source.charAt(index) !== marker) {
+          index += 1
+          continue
+        }
+        const run = delimiterRunLength(source, index)
+        if (run >= minLength && canCloseDelimiter(source, index, run, marker)) return index
+        index += run
+      }
+      return -1
     }
 
     function renderInlineMarkdown(text) {
@@ -1768,24 +1854,29 @@ window.__ModuleLoader__.load({
             }
           }
         }
-        if ((ch === '*' || ch === '_') && source.charAt(i + 1) === ch) {
-          const marker = ch + ch
-          const close = source.indexOf(marker, i + 2)
-          if (close !== -1 && close > i + 2) {
-            flush()
-            nodes.push(h.apply(null, ['strong', null].concat(renderInlineMarkdown(source.slice(i + 2, close)))))
-            i = close + 2
-            continue
+        if (ch === '*' || ch === '_') {
+          const run = delimiterRunLength(source, i)
+          if (run >= 2 && canOpenDelimiter(source, i, run, ch)) {
+            const close = findClosingDelimiter(source, i + run, ch, 2)
+            if (close !== -1 && close > i + run) {
+              flush()
+              nodes.push(h.apply(null, ['strong', null].concat(renderInlineMarkdown(source.slice(i + 2, close)))))
+              i = close + 2
+              continue
+            }
           }
-        }
-        if ((ch === '*' || ch === '_') && source.charAt(i + 1) !== ' ' && source.charAt(i + 1) !== ch) {
-          const close = source.indexOf(ch, i + 1)
-          if (close !== -1 && close > i + 1 && source.charAt(close - 1) !== ' ') {
-            flush()
-            nodes.push(h.apply(null, ['em', null].concat(renderInlineMarkdown(source.slice(i + 1, close)))))
-            i = close + 1
-            continue
+          if (canOpenDelimiter(source, i, run, ch)) {
+            const close = findClosingDelimiter(source, i + run, ch, 1)
+            if (close !== -1 && close > i + run) {
+              flush()
+              nodes.push(h.apply(null, ['em', null].concat(renderInlineMarkdown(source.slice(i + 1, close)))))
+              i = close + 1
+              continue
+            }
           }
+          buffer += source.slice(i, i + run)
+          i += run
+          continue
         }
         buffer += ch
         i += 1
@@ -2853,12 +2944,10 @@ window.__ModuleLoader__.load({
         'aria-label': ariaLabel,
       },
         h('span', { className: 'dw-card-title' }, title),
-        h('span', { className: 'dw-card-row' },
-          h('span', { className: 'dw-status' }, statusLabel),
-          h('span', { className: 'dw-priority dw-priority--' + priority }, t('priority.' + priority)),
-          attempts ? h('span', { className: 'dw-card-attempt' }, t('card.attemptN').replace('{n}', String(attempts))) : null,
-          props.selected ? h('span', { className: 'dw-card-flag' }, t('card.selected')) : null
-        ),
+        (priority === 'high' || priority === 'urgent' || attempts) ? h('span', { className: 'dw-card-row' },
+          (priority === 'high' || priority === 'urgent') ? h('span', { className: 'dw-priority dw-priority--' + priority }, t('priority.' + priority)) : null,
+          attempts ? h('span', { className: 'dw-card-attempt' }, t('card.attemptN').replace('{n}', String(attempts))) : null
+        ) : null,
         snippet ? h('span', { className: 'dw-card-snippet' }, snippet) : null,
         hasAssignee ? h('span', { className: 'dw-card-meta' },
           h('span', { className: 'dw-card-meta-item' }, t('card.assignee') + ': ' + assigneeText)
@@ -3002,11 +3091,7 @@ window.__ModuleLoader__.load({
           h('button', { type: 'button', className: 'dw-icon-button', onClick: props.onClose, 'aria-label': t('detail.close'), title: t('detail.close') }, '×')
         ),
         h('div', { className: 'dw-detail-head-main' },
-          h('h2', { className: 'dw-detail-title' }, task ? String(task.title || task.id) : t('detail.title')),
-          task ? h('div', { className: 'dw-detail-idline' },
-            h('span', { className: 'dw-mono' }, String(task.id)),
-            h('span', null, t('detail.revision') + ' ' + String(typeof task.revision === 'number' ? task.revision : ''))
-          ) : null
+          h('h2', { className: 'dw-detail-title' }, task ? String(task.title || task.id) : t('detail.title'))
         )
       )
 
@@ -3482,8 +3567,8 @@ window.__ModuleLoader__.load({
         renderFact(t('detail.id'), h('span', { className: 'dw-mono' }, String(task.id))),
         renderFact(t('detail.revision'), String(typeof task.revision === 'number' ? task.revision : '')),
         renderFact(t('detail.workspace'), formatWorkspace(task.workspace, t)),
-        renderFact(t('detail.created'), formatTimestamp(task.createdAt) || t('detail.none')),
-        renderFact(t('detail.updated'), formatTimestamp(task.updatedAt) || t('detail.none')),
+        renderFact(t('detail.created'), formatTimestamp(task.createdAt, t) || t('detail.none')),
+        renderFact(t('detail.updated'), formatTimestamp(task.updatedAt, t) || t('detail.none')),
       ].filter(Boolean)
 
       const runChildren = []
@@ -3507,8 +3592,8 @@ window.__ModuleLoader__.load({
           const runFacts = [
             renderFact(t('detail.attempts'), String(typeof task.attempts === 'number' ? task.attempts : 0)),
             renderFact(t('detail.runActor'), formatActor(focusRun.actor, t)),
-            renderFact(t('detail.started'), formatTimestamp(focusRun.startedAt)),
-            renderFact(t('detail.ended'), focusRun.endedAt ? formatTimestamp(focusRun.endedAt) : ''),
+            renderFact(t('detail.started'), formatTimestamp(focusRun.startedAt, t)),
+            renderFact(t('detail.ended'), focusRun.endedAt ? formatTimestamp(focusRun.endedAt, t) : ''),
           ].filter(Boolean)
           if (runFacts.length) runChildren.push(h('div', { className: 'dw-facts' }, ...runFacts))
           if (focusRun.error) runChildren.push(h('p', { className: 'dw-error-note' }, String(focusRun.error)))
@@ -3520,7 +3605,7 @@ window.__ModuleLoader__.load({
           const runSummary = typeof focusRun.summary === 'string' ? String(focusRun.summary).trim() : ''
           if (runSummary && runSummary !== resultSummary) runChildren.push(h(MarkdownSection, { t: t, source: focusRun.summary, className: 'dw-result-summary' }))
           metaFacts.push(renderFact(t('detail.runId'), h('span', { className: 'dw-mono' }, String(focusRun.id || ''))))
-          if (focusRun.leaseExpiresAt) metaFacts.push(renderFact(t('detail.leaseExpires'), formatTimestamp(focusRun.leaseExpiresAt)))
+          if (focusRun.leaseExpiresAt) metaFacts.push(renderFact(t('detail.leaseExpires'), formatTimestamp(focusRun.leaseExpiresAt, t)))
         } else {
           runChildren.push(h('p', { className: 'dw-muted' }, t('detail.noRun')))
         }
@@ -3534,8 +3619,8 @@ window.__ModuleLoader__.load({
               const runId = run && run.id ? String(run.id) : ''
               const metaParts = []
               if (run && run.sessionId) metaParts.push(t('card.session') + ': ' + String(run.sessionId))
-              if (run && typeof run.startedAt === 'number') metaParts.push(formatTimestamp(run.startedAt))
-              if (run && typeof run.endedAt === 'number') metaParts.push(t('detail.ended') + ': ' + formatTimestamp(run.endedAt))
+              if (run && typeof run.startedAt === 'number') metaParts.push(formatTimestamp(run.startedAt, t))
+              if (run && typeof run.endedAt === 'number') metaParts.push(t('detail.ended') + ': ' + formatTimestamp(run.endedAt, t))
               const note = run && (run.error || run.reason || run.summary)
               const status = run && run.status ? String(run.status) : ''
               return h('li', { key: runId || 'run-' + index, className: 'dw-run' + (task.activeRunId && run && run.id === task.activeRunId ? ' dw-run--active' : '') },
@@ -3564,8 +3649,8 @@ window.__ModuleLoader__.load({
         const resultChildren = []
         if (result.summary) resultChildren.push(h(MarkdownSection, { t: t, source: result.summary, className: 'dw-result-summary' }))
         const resultFacts = [
-          result.completedAt ? renderFact(t('detail.completed'), formatTimestamp(result.completedAt)) : null,
-          result.acceptedAt ? renderFact(t('detail.acceptedAt'), formatTimestamp(result.acceptedAt)) : null,
+          result.completedAt ? renderFact(t('detail.completed'), formatTimestamp(result.completedAt, t)) : null,
+          result.acceptedAt ? renderFact(t('detail.acceptedAt'), formatTimestamp(result.acceptedAt, t)) : null,
           result.acceptedBy ? renderFact(t('detail.acceptedBy'), formatActor(result.acceptedBy, t)) : null,
         ].filter(Boolean)
         if (resultFacts.length) resultChildren.push(h('div', { className: 'dw-facts' }, ...resultFacts))
@@ -3599,30 +3684,31 @@ window.__ModuleLoader__.load({
         const anyReviewRunning = reviews.some(function (review) { return review && review.status === 'running' })
         const reviewChildren = []
         if (agents.length > 0 && !terminalTask) {
-          reviewChildren.push(h('div', { className: 'dw-selection', role: 'group', 'aria-label': t('review.selectionLabel'), 'aria-busy': busy === 'set-task-agents' ? 'true' : undefined },
-            h('p', { className: 'dw-result-label' }, t('review.selectionLabel')),
-            h('ul', { className: 'dw-selection-list' }, agents.map(function (agent, index) {
-              const agentId = String(agent.id)
-              const checkboxId = 'dsh-work-review-agent-' + index
-              const checked = displayedReviewIds.indexOf(agentId) !== -1
-              return h('li', { key: agentId, className: 'dw-selection-option' },
-                h('input', {
-                  id: checkboxId,
-                  type: 'checkbox',
-                  className: 'dw-checkbox',
-                  checked: checked,
-                  disabled: busyAny,
-                  onChange: function () { handleToggleReviewAgent(agentId, displayedReviewIds) },
-                }),
-                h('label', { htmlFor: checkboxId, className: 'dw-checkbox-label' },
-                  h('span', null, String(agent.name || agent.id)),
-                  h('span', { className: 'dw-agent-env' }, agentEnvironmentName(agent, environments, t)),
-                  h('span', { className: 'dw-agent-id dw-mono' }, agentId)
+          reviewChildren.push(h('details', { className: 'dw-selection dw-activity', 'aria-busy': busy === 'set-task-agents' ? 'true' : undefined },
+            h('summary', { className: 'dw-activity-summary' }, t('review.selectionSummary').replace('{count}', String(displayedReviewIds.length))),
+            h('div', { className: 'dw-activity-body', role: 'group', 'aria-label': t('review.selectionLabel') },
+              h('ul', { className: 'dw-selection-list' }, agents.map(function (agent, index) {
+                const agentId = String(agent.id)
+                const checkboxId = 'dsh-work-review-agent-' + index
+                const checked = displayedReviewIds.indexOf(agentId) !== -1
+                return h('li', { key: agentId, className: 'dw-selection-option' },
+                  h('input', {
+                    id: checkboxId,
+                    type: 'checkbox',
+                    className: 'dw-checkbox',
+                    checked: checked,
+                    disabled: busyAny,
+                    onChange: function () { handleToggleReviewAgent(agentId, displayedReviewIds) },
+                  }),
+                  h('label', { htmlFor: checkboxId, className: 'dw-checkbox-label' },
+                    h('span', null, String(agent.name || agent.id)),
+                    h('span', { className: 'dw-agent-env' }, agentEnvironmentName(agent, environments, t))
+                  )
                 )
-              )
-            })),
-            h('p', { className: 'dw-hint' }, t('review.selectionHint')),
-            displayedReviewIds.length === 0 ? h('p', { className: 'dw-hint' }, t('review.selectionEmpty')) : null
+              })),
+              h('p', { className: 'dw-hint' }, t('review.selectionHint')),
+              displayedReviewIds.length === 0 ? h('p', { className: 'dw-hint' }, t('review.selectionEmpty')) : null
+            )
           ))
         }
         if (task.status === 'review' && agents.length > 0) {
@@ -3646,7 +3732,7 @@ window.__ModuleLoader__.load({
             const kind = review && review.kind === 'remote' ? 'remote' : 'local'
             const trigger = review && review.trigger === 'manual' ? 'manual' : 'auto'
             const verdict = review && typeof review.verdict === 'string' ? review.verdict : ''
-            const meta = [t('review.trigger.' + trigger), review && review.startedAt ? formatTimestamp(review.startedAt) : ''].filter(Boolean).join(' · ')
+            const meta = [t('review.trigger.' + trigger), review && review.startedAt ? formatTimestamp(review.startedAt, t) : ''].filter(Boolean).join(' · ')
             const reviewer = agents.find(function (agent) { return agent && agent.id === review.reviewerId })
             const reviewerEnvironment = reviewer ? agentEnvironmentName(reviewer, environments, t) : ''
             return h('li', { key: review && review.id ? String(review.id) : 'review-' + index, className: 'dw-review' },
@@ -3669,10 +3755,15 @@ window.__ModuleLoader__.load({
             )
           })))
         }
-        var reviewsSection = h('section', { className: 'dw-section' },
-          h('h3', { className: 'dw-section-title' }, t('review.title')),
-          ...reviewChildren
-        )
+        var reviewsSection = task.status === 'blocked'
+          ? h('details', { className: 'dw-section dw-activity dw-reviews' },
+            h('summary', { className: 'dw-activity-summary' }, t('review.title')),
+            h('div', { className: 'dw-activity-body' }, ...reviewChildren)
+          )
+          : h('section', { className: 'dw-section' },
+            h('h3', { className: 'dw-section-title' }, t('review.title')),
+            ...reviewChildren
+          )
       } else {
         var reviewsSection = null
       }
@@ -3685,8 +3776,8 @@ window.__ModuleLoader__.load({
             const status = execution && typeof execution.status === 'string' ? execution.status : 'failed'
             const kind = execution && execution.kind === 'remote' ? 'remote' : 'local'
             const metaParts = [t('review.kind.' + kind)]
-            if (execution && execution.startedAt) metaParts.push(formatTimestamp(execution.startedAt))
-            if (execution && execution.endedAt) metaParts.push('→ ' + formatTimestamp(execution.endedAt))
+            if (execution && execution.startedAt) metaParts.push(formatTimestamp(execution.startedAt, t))
+            if (execution && execution.endedAt) metaParts.push('→ ' + formatTimestamp(execution.endedAt, t))
             const executor = agents.find(function (agent) { return agent && agent.id === execution.agentId })
             const executorEnvironment = executor ? agentEnvironmentName(executor, environments, t) : ''
             return h('li', { key: execution && execution.id ? String(execution.id) : 'execution-' + index, className: 'dw-review' },
@@ -3722,7 +3813,7 @@ window.__ModuleLoader__.load({
         }
         const shownEvents = events.slice(Math.max(0, events.length - MAX_EVENTS)).reverse()
         activityChildren.push(h('ul', { className: 'dw-event-list' }, shownEvents.map(function (event, index) {
-          const dataText = summarizeEventData(event)
+          const dataText = summarizeEventData(event, t)
           const eventType = event && typeof event.type === 'string' ? event.type : ''
           const seqText = event && event.seq !== undefined ? '#' + String(event.seq) : ''
           const actorText = event && event.actor ? formatActor(event.actor, t) : ''
@@ -3730,7 +3821,7 @@ window.__ModuleLoader__.load({
           return h('li', { key: event && event.id ? String(event.id) : 'event-' + index, className: 'dw-event' },
             h('div', { className: 'dw-event-head' },
               h('span', { className: 'dw-event-type' }, eventType ? t('event.' + eventType) : ''),
-              h('span', { className: 'dw-event-time' }, event ? formatTimestamp(event.at) : '')
+              h('span', { className: 'dw-event-time' }, event ? formatTimestamp(event.at, t) : '')
             ),
             h('div', { className: 'dw-event-meta' }, [seqText, actorText].filter(Boolean).join(' · ')),
             commentBody
@@ -3988,7 +4079,6 @@ window.__ModuleLoader__.load({
       }
 
       const counts = filterCounts(tasks)
-      const boardName = snapshot && snapshot.board && typeof snapshot.board.name === 'string' ? snapshot.board.name : ''
       const detailView = detail && detail.task && detail.task.id === selectedId ? detail : null
       const agents = snapshot && Array.isArray(snapshot.agents) ? snapshot.agents : []
       const environments = snapshot && Array.isArray(snapshot.environments) ? snapshot.environments : []
@@ -4010,9 +4100,11 @@ window.__ModuleLoader__.load({
         h('div', { className: 'dw-page' },
           h('header', { className: 'dw-header' },
             h('div', { className: 'dw-header-main' },
-              h('div', { className: 'dw-eyebrow' }, boardName || t('eyebrow')),
               h('h1', { className: 'dw-title' }, t('title')),
-              h('p', { className: 'dw-subtitle' }, t('subtitle'))
+              h('div', { className: 'dw-tabs', role: 'tablist', 'aria-label': t('title') },
+                h('button', { type: 'button', role: 'tab', className: 'dw-tab', 'aria-selected': tab === 'board', onClick: function () { setTab('board') } }, t('tab.board')),
+                h('button', { type: 'button', role: 'tab', className: 'dw-tab', 'aria-selected': tab === 'settings', onClick: function () { setSheetOpen(false); setTab('settings') } }, t('tab.settings'))
+              )
             ),
             h('div', { className: 'dw-header-actions' },
               tab === 'board' ? h('button', {
@@ -4023,10 +4115,6 @@ window.__ModuleLoader__.load({
                 onClick: openSheet,
               }, t('form.heading')) : null
             )
-          ),
-          h('div', { className: 'dw-tabs', role: 'tablist', 'aria-label': t('title') },
-            h('button', { type: 'button', role: 'tab', className: 'dw-tab', 'aria-selected': tab === 'board', onClick: function () { setTab('board') } }, t('tab.board')),
-            h('button', { type: 'button', role: 'tab', className: 'dw-tab', 'aria-selected': tab === 'settings', onClick: function () { setSheetOpen(false); setTab('settings') } }, t('tab.settings'))
           ),
           tab === 'settings'
             ? h(AgentsSettingsPage, { t: t })
@@ -4255,6 +4343,8 @@ window.__ModuleLoader__.load({
       formatWorkspace: formatWorkspace,
       formatArtifact: formatArtifact,
       summarizeEventData: summarizeEventData,
+      formatTimestamp: formatTimestamp,
+      uiLocale: uiLocale,
       isSafeHttpUrl: isSafeHttpUrl,
       renderMarkdown: renderMarkdown,
       firstContentLine: firstContentLine,

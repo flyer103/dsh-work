@@ -1,6 +1,6 @@
 {
   "name": "@flyer103/work-board-protocol",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Work Board Protocol v0.1: state machine, schemas and a reference in-memory board.",
   "license": "MIT",
   "type": "module",
@@ -28,5 +28,18 @@
     "work-board",
     "lease",
     "protocol"
-  ]
+  ],
+  "author": {
+    "name": "flyer103",
+    "url": "https://github.com/flyer103"
+  },
+  "homepage": "https://github.com/flyer103/dsh-work#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/flyer103/dsh-work.git",
+    "directory": "packages/protocol"
+  },
+  "bugs": {
+    "url": "https://github.com/flyer103/dsh-work/issues"
+  }
 }

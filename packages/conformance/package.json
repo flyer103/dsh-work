@@ -1,6 +1,6 @@
 {
   "name": "@flyer103/work-board-conformance",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Executable conformance suite for Work Board Protocol v0.1 implementations.",
   "license": "MIT",
   "type": "module",
@@ -22,7 +22,7 @@
     "test": "node --test"
   },
   "dependencies": {
-    "@flyer103/work-board-protocol": "0.1.1"
+    "@flyer103/work-board-protocol": "0.2.0"
   },
   "engines": {
     "node": ">=20"
@@ -32,5 +32,18 @@
     "work-board",
     "conformance",
     "protocol"
-  ]
+  ],
+  "author": {
+    "name": "flyer103",
+    "url": "https://github.com/flyer103"
+  },
+  "homepage": "https://github.com/flyer103/dsh-work#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/flyer103/dsh-work.git",
+    "directory": "packages/conformance"
+  },
+  "bugs": {
+    "url": "https://github.com/flyer103/dsh-work/issues"
+  }
 }

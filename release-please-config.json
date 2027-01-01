@@ -14,7 +14,7 @@
         {
           "type": "json",
           "path": "packages/conformance/package.json",
-          "jsonpath": "$.version"
+          "jsonpath": "$..[?(@property === \"version\" || @property === \"@flyer103/work-board-protocol\")]"
         },
         {
           "type": "json",

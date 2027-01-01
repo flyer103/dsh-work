@@ -8,7 +8,7 @@ Executable conformance suite and CLI for Work Board Protocol v0.1. Any implement
 
 ## Quick start
 
-Until `@flyer103/work-board-conformance` is published, run the CLI from this repository or link the package. Once published, `npx work-board-conformance` works as shown.
+Run the CLI from npm with `npx work-board-conformance` or from this repository.
 
 ```bash
 # run against the reference in-memory board

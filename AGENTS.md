@@ -65,4 +65,4 @@ The workspace runs on the system Node (>=20 for tests). The DSH plugin itself ta
 ## Release
 
 - Do not commit, tag, push, or publish without an explicit user request.
-- When publishing, use npm package names `@flyer103/work-board-protocol`, `@flyer103/work-board-conformance`, `@flyer103/dsh-work`; the plugin requires npm authentication or trusted publishing configured on the repository.
+- When publishing, use npm package names `@flyer103/work-board-protocol`, `@flyer103/work-board-conformance`, `@flyer103/dsh-work`. The release workflow publishes the three packages in that order with npm Trusted Publishing, and skips any version already on npm.

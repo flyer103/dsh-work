@@ -32,5 +32,18 @@
     "work-board",
     "conformance",
     "protocol"
-  ]
+  ],
+  "author": {
+    "name": "flyer103",
+    "url": "https://github.com/flyer103"
+  },
+  "homepage": "https://github.com/flyer103/dsh-work#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/flyer103/dsh-work.git",
+    "directory": "packages/conformance"
+  },
+  "bugs": {
+    "url": "https://github.com/flyer103/dsh-work/issues"
+  }
 }

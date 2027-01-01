@@ -6,7 +6,7 @@
   "type": "module",
   "main": "./src/index.js",
   "bin": {
-    "work-board-conformance": "./bin/conformance.js"
+    "work-board-conformance": "bin/conformance.js"
   },
   "exports": {
     ".": "./src/index.js",

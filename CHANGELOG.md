@@ -6,6 +6,14 @@
 
 * **Feedback loop for blocked and rejected work** — `work_block` accepts an optional structured question; answering it, a human reject, or an agent review `fail` re-dispatches the original session with the feedback. Review fail rejects as a system actor. After 3 attempts the open task is assigned to a human for a decision. Only a human accept still moves a task to `done`.
 
+## [0.2.1](https://github.com/flyer103/dsh-work/compare/v0.2.0...v0.2.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* use an npm-valid bin path for the conformance CLI ([d9758cb](https://github.com/flyer103/dsh-work/commit/d9758cb0bf6c7b8822951e3e9b34fbc1d988f63e))
+* use an npm-valid bin path for the conformance CLI ([e2cf5dd](https://github.com/flyer103/dsh-work/commit/e2cf5ddc46f2c4ff9c500800664d338ff6d230b2))
+
 ## [0.2.0](https://github.com/flyer103/dsh-work/compare/v0.1.1...v0.2.0) (2026-12-31)
 
 

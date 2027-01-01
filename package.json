@@ -1,6 +1,6 @@
 {
   "name": "dsh-work",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Open Work Board protocol, conformance suite and reference DSH plugin.",
   "license": "MIT",

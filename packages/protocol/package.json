@@ -1,6 +1,6 @@
 {
   "name": "@flyer103/work-board-protocol",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Work Board Protocol v0.1: state machine, schemas and a reference in-memory board.",
   "license": "MIT",
   "type": "module",

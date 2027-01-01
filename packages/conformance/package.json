@@ -22,7 +22,7 @@
     "test": "node --test"
   },
   "dependencies": {
-    "@flyer103/work-board-protocol": "0.1.1"
+    "@flyer103/work-board-protocol": "0.2.0"
   },
   "engines": {
     "node": ">=20"

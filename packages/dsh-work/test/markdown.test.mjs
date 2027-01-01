@@ -112,6 +112,39 @@ test('markdown renderer covers headings, paragraphs, lists, code, emphasis, link
   assert.equal(findAll(emph, 'em').length, 1)
   assert.equal(collectText(findAll(emph, 'em')[0]), 'italic')
 
+  const snake = api.renderMarkdown('call parse_retry_after and model_invisible_retry')
+  assert.equal(collectText(snake), 'call parse_retry_after and model_invisible_retry')
+  assert.equal(findAll(snake, 'em').length, 0)
+  assert.equal(findAll(snake, 'strong').length, 0)
+
+  const paths = api.renderMarkdown('see a_b/c_d.rs and src/foo_bar.rs')
+  assert.equal(collectText(paths), 'see a_b/c_d.rs and src/foo_bar.rs')
+  assert.equal(findAll(paths, 'em').length, 0)
+  assert.equal(findAll(paths, 'strong').length, 0)
+
+  const dunder = api.renderMarkdown('override __init__ in the class')
+  assert.equal(findAll(dunder, 'strong').length, 1)
+  assert.equal(collectText(findAll(dunder, 'strong')[0]), 'init')
+  assert.equal(collectText(dunder), 'override init in the class')
+
+  const dunderCode = api.renderMarkdown('override `__init__` in the class')
+  assert.equal(collectText(findAll(dunderCode, 'code')[0]), '__init__')
+  assert.equal(findAll(dunderCode, 'strong').length, 0)
+
+  const intrawordStrong = api.renderMarkdown('foo__init__bar')
+  assert.equal(collectText(intrawordStrong), 'foo__init__bar')
+  assert.equal(findAll(intrawordStrong, 'strong').length, 0)
+  assert.equal(findAll(intrawordStrong, 'em').length, 0)
+
+  const starIntraword = api.renderMarkdown('foo*bar*baz')
+  assert.equal(findAll(starIntraword, 'em').length, 1)
+  assert.equal(collectText(findAll(starIntraword, 'em')[0]), 'bar')
+  assert.equal(collectText(starIntraword), 'foobarbaz')
+
+  const underEmph = api.renderMarkdown('use _italic_ here')
+  assert.equal(findAll(underEmph, 'em').length, 1)
+  assert.equal(collectText(findAll(underEmph, 'em')[0]), 'italic')
+
   const link = api.renderMarkdown('See [docs](https://example.com/docs)')
   const anchors = findAll(link, 'a')
   assert.equal(anchors.length, 1)

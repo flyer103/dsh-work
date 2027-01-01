@@ -727,7 +727,7 @@ export function createHost(ctx, config = {}) {
       review.cancelTask(payload.taskId)
     },
   })
-  const tools = createWorkTools({ service })
+  const tools = createWorkTools({ service, getAgents: () => review.listAgents() })
   const host = { store, service, dispatcher, review, execute, feedback, tools, boardName, sweepMs, leaseMs, now, seedEnvironments, get agents() { return review.listAgents() }, get environments() { return hostEnvironments(host) } }
   try {
     runEffect(ctx, () => () => {

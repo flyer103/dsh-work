@@ -199,6 +199,8 @@ export function createFeedbackLoop(options = {}) {
   }
 
   async function onReviewFinished(record) {
+    // Only a completed fail verdict triggers automatic rework. Timeout, process
+    // error, unknown, pass, and unavailable never reject or redispatch.
     if (!record || record.status !== 'completed' || record.verdict !== 'fail') {
       return { changed: false }
     }

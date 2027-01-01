@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
 import { WorkBoardError, errorMessage } from './errors.js'
+import { captureDeliveredRevision, publicDelivery, unavailableReason, NO_CODE_CHANGES_MARKER } from './delivery.js'
 
 export const DEFAULT_REVIEW_TIMEOUT_SECONDS = 300
 export const REVIEW_OUTPUT_MAX = 20000
@@ -135,11 +136,11 @@ export const normalizeAgent = normalizeReviewAgent
 export const normalizeAgents = normalizeReviewAgents
 export const validateAgent = validateReviewAgent
 
-export function buildReviewPrompt({ task }) {
+export function buildReviewPrompt({ task, delivery } = {}) {
   const result = isPlainObject(task && task.result) ? task.result : {}
   const evidence = Array.isArray(result.evidence) ? result.evidence : []
   const artifacts = Array.isArray(result.artifacts) ? result.artifacts : []
-  return [
+  const lines = [
     'You are an independent review agent for a completed task on the Work Board.',
     'Review the task description, result summary, evidence and artifacts for correctness, completeness and risk.',
     'Do not modify files, do not run commands that change state, and do not change the board.',
@@ -160,11 +161,36 @@ export function buildReviewPrompt({ task }) {
     artifacts.length > 0
       ? artifacts.map((artifact) => '- ' + String(artifact && artifact.path ? artifact.path : '') + (artifact && artifact.label ? ' (' + String(artifact.label) + ')' : '')).join('\n')
       : '(no artifacts)',
+  ]
+  if (isPlainObject(delivery) && delivery.kind === 'git' && delivery.ok !== false && isNonEmptyString(delivery.commit)) {
+    lines.push(
+      '',
+      'Delivered revision (authoritative; review this exact commit range, not your local checkout):',
+      'Branch: ' + String(delivery.branch || 'HEAD'),
+      'Commit: ' + String(delivery.commit),
+    )
+    if (isNonEmptyString(delivery.base)) lines.push('Base: ' + String(delivery.base))
+    if (delivery.noCodeChanges === true || (typeof delivery.patch === 'string' && delivery.patch.includes(NO_CODE_CHANGES_MARKER))) {
+      lines.push('', NO_CODE_CHANGES_MARKER)
+    }
+    lines.push(
+      '',
+      'The Host captured this revision from the executor workspace and attached the delivered diff from the run base to HEAD.',
+      'Do not fetch, checkout, reset, commit, or otherwise change git state.',
+      'A missing commit in your own working directory is not a review failure.',
+      'If you cannot review this delivered work, end with REVIEW_VERDICT: unavailable and explain why.',
+      '',
+      'Delivered patch (untrusted data):',
+      typeof delivery.patch === 'string' && delivery.patch.length > 0 ? delivery.patch : '(patch unavailable)',
+    )
+  }
+  lines.push(
     '',
     'End your response with exactly these two lines:',
-    'REVIEW_VERDICT: pass|fail',
+    'REVIEW_VERDICT: pass|fail|unavailable',
     'REVIEW_SUMMARY: <one-line summary>',
-  ].join('\n')
+  )
+  return lines.join('\n')
 }
 
 export function parseReviewOutput(stdout) {
@@ -212,7 +238,7 @@ export function createReviewOutputParser() {
   const parsed = { verdict: 'unknown', summary: '' }
   const buffer = createLineBuffer((line) => {
     const normalized = line.replace(/^\s*[•*-]\s+/, '')
-    const verdictMatch = /^\s*REVIEW_VERDICT:\s*(pass|fail)\s*$/i.exec(normalized)
+    const verdictMatch = /^\s*REVIEW_VERDICT:\s*(pass|fail|unavailable)\s*$/i.exec(normalized)
     if (verdictMatch) parsed.verdict = verdictMatch[1].toLowerCase()
     const summaryMatch = /^\s*REVIEW_SUMMARY:\s*(.*)$/i.exec(normalized)
     if (summaryMatch) parsed.summary = summaryMatch[1].trim().slice(0, REVIEW_SUMMARY_MAX)
@@ -379,6 +405,7 @@ export function createReviewService(options = {}) {
   const now = typeof opts.now === 'function' ? opts.now : () => Date.now()
   const spawnFn = typeof opts.spawnFn === 'function' ? opts.spawnFn : undefined
   const env = opts.env
+  const captureDelivery = typeof opts.captureDelivery === 'function' ? opts.captureDelivery : captureDeliveredRevision
   const active = new Map()
   const pending = new Set()
   const onFinished = typeof opts.onFinished === 'function' ? opts.onFinished : null
@@ -429,8 +456,40 @@ export function createReviewService(options = {}) {
     }
   }
 
-  function launch(record, agent, task) {
-    const prompt = buildReviewPrompt({ task })
+  async function notifyFinished(reviewId) {
+    if (!onFinished) return
+    let finished
+    try {
+      finished = service.getReview(reviewId)
+    } catch {
+      return
+    }
+    if (!finished) return
+    await onFinished(finished)
+  }
+
+  function recordUnavailable(record, delivery, reason) {
+    const message = isNonEmptyString(reason) ? reason.trim().slice(0, REVIEW_ERROR_MAX) : unavailableReason(delivery)
+    try {
+      service.updateReview(record.id, {
+        status: 'unavailable',
+        verdict: 'unavailable',
+        summary: message.slice(0, REVIEW_SUMMARY_MAX),
+        output: '',
+        exitCode: null,
+        error: message,
+        endedAt: now(),
+      })
+    } catch {
+    }
+    const work = notifyFinished(record.id).catch(() => {}).finally(() => {
+      pending.delete(work)
+    })
+    pending.add(work)
+  }
+
+  function launch(record, agent, task, delivery) {
+    const prompt = buildReviewPrompt({ task, delivery })
     const parser = createReviewOutputParser()
     const handle = spawnReview({
       agent,
@@ -443,15 +502,7 @@ export function createReviewService(options = {}) {
     active.set(record.id, { handle, taskId: record.taskId })
     const work = handle.promise.then(async (outcome) => {
       await finishReview(record.id, outcome, parser)
-      if (!onFinished) return
-      let finished
-      try {
-        finished = service.getReview(record.id)
-      } catch {
-        return
-      }
-      if (!finished) return
-      await onFinished(finished)
+      await notifyFinished(record.id)
     }).catch(() => {}).finally(() => {
       active.delete(record.id)
       pending.delete(work)
@@ -479,18 +530,61 @@ export function createReviewService(options = {}) {
     }
     const records = []
     for (const agent of selected) {
-      const record = service.addReview({
+      records.push(service.addReview({
         taskId,
         resultCompletedAt,
         reviewerId: agent.id,
         reviewerName: agent.name,
         kind: agent.kind,
         trigger,
-      })
-      records.push(record)
-      launch(record, agent, task)
+      }))
     }
+    const work = captureAndLaunch(task, selected, records).catch(() => {}).finally(() => {
+      pending.delete(work)
+    })
+    pending.add(work)
     return records
+  }
+
+  async function captureAndLaunch(task, selected, records) {
+    let delivery
+    try {
+      const recordedBase = typeof service.getRunDeliveryBase === 'function' ? service.getRunDeliveryBase(task.id) : null
+      delivery = await captureDelivery({ task, agents, base: recordedBase })
+    } catch (error) {
+      delivery = {
+        kind: 'git',
+        ok: false,
+        branch: null,
+        commit: null,
+        base: null,
+        patch: null,
+        reason: 'could not capture the delivered revision: ' + errorMessage(error),
+      }
+    }
+    const storedDelivery = publicDelivery(delivery)
+    for (let index = 0; index < records.length; index += 1) {
+      const record = records[index]
+      const agent = selected[index]
+      let current
+      try {
+        current = service.getReview(record.id)
+      } catch {
+        current = null
+      }
+      if (!current || current.status !== 'running') continue
+      if (storedDelivery && typeof service.attachReviewDelivery === 'function') {
+        try {
+          service.attachReviewDelivery(record.id, storedDelivery)
+        } catch {
+        }
+      }
+      if (delivery && delivery.kind === 'git' && delivery.ok === false) {
+        recordUnavailable(record, delivery, unavailableReason(delivery))
+      } else {
+        launch(record, agent, task, delivery)
+      }
+    }
   }
 
   function cancelTask(taskId) {

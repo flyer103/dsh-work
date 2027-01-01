@@ -118,14 +118,14 @@ WORK_ERROR: <one-line error>         (when failed)
 
 `complete` 且带 summary 使任务进入 `review`；`blocked` 使任务进入 `blocked`；`failed`、非零退出、启动失败、超时、缺少/非法标记或 `complete` 无 summary 都调用 `failTask`，任务回到 `open` 并写入 `lastError`。标记从完整 stdout 流式解析，因此冗长日志之后的尾部标记不会丢失；保存的 `output` 与评审输出保留前 20000 字符。取消任务或租约丢失会杀掉进程并关闭执行记录。Host 重启时，仍在 running 的执行记录会通过 `failTask`（`execution interrupted by host restart`）释放活动 run，使任务回到 `open`；若恢复时钟下租约已过期，则先走正常惰性过期，任务记录 `lease expired`。本地 `cwd` 取 `agent.cwd || task.workspace.cwd`；远程 `cwd` 是远程机器上的 `agent.cwd`（不翻译本地工作区路径）。执行记录保存在顶层 `executions`，仅作补充元数据（agent、状态、summary、evidence、artifacts、输出、错误、时间戳），不直接修改协议 Task/Run/Event，已关闭的记录不会被重新打开。
 
-**评审。** 若任务保存了显式 `reviewAgentIds`，进入 `review` 时只启动这些 agent；未保存选择时启动全部已注册 agent；显式空选择跳过自动评审。**发起智能体评审** 只运行并保存当前选中的子集。评审 prompt 通过 stdin 传入，agent 需在输出末尾给出：
+**评审。** 若任务保存了显式 `reviewAgentIds`，进入 `review` 时只启动这些 agent；未保存选择时启动全部已注册 agent；显式空选择跳过自动评审。**发起智能体评审** 只运行并保存当前选中的子集。任务的第一次 run 开始时，Host 会把执行工作区当时的 `HEAD` 记为该任务的交付基线，并在返工或解除阻塞后的后续 run 中继续使用该基线。若执行工作区是 git 仓库，评审会记录交付的分支和 commit SHA，并把只读的 `base..HEAD` patch（`git log --oneline`、`git diff --stat`、`git diff`，以及未提交变更和未跟踪文件）附在 prompt 中，使包括另一份检出上的远程评审在内的每个评审者都评审整次交付，而不只是最后一个 commit。未跟踪文件用 `git ls-files --others --exclude-standard -z --full-name` 列出，并从仓库根目录读取。符号链接只标记为 `symlink`，不会跟随读取；单个无法读取的未跟踪文件记为 `not attached`，不会让整次评审失败。评审者不会被要求 fetch 或 checkout。非 git 任务（文档等）保持原来的 prompt。没有记录基线的旧 run 会回退到与 `origin/HEAD`、`origin/main` 或 `origin/master` 的 merge-base。若 `base..HEAD` 为空且没有未提交或未跟踪变更，评审仍会进行，prompt 中会写明 `No code changes in this delivery (base..HEAD empty, no uncommitted or untracked changes)`，由评审者根据文字结果判断。若 Host 无法提供交付版本或解析该基线，评审记为 **无法评审** 并显示原因，不会当作失败。评审 prompt 通过 stdin 传入，agent 需在输出末尾给出：
 
 ```text
-REVIEW_VERDICT: pass|fail
+REVIEW_VERDICT: pass|fail|unavailable
 REVIEW_SUMMARY: <one-line summary>
 ```
 
-缺少标记时 verdict 为 `unknown`；非零退出为 `failed`；超过 `timeoutSeconds` 为 `timeout`。标记从完整 stdout 流式解析；保存的 stdout（最多 20000 字符）与摘要写入 `board.json` 的 `reviews`，并展示在任务详情。评审记录仍独立于协议的 Task/Run/Event。`pass` 或 `unknown` 不改动任务。已完成的 `fail` 按驳回处理：Host 以 system actor 记录 `task.rejected` 和评审摘要，并把原 Session 带着评审摘要和完整输出重新派发。进入 `done` 仍须人工验收。自动返工最多 3 次尝试，之后任务保持 `open` 并分配给人工，标记为需要人工决定。
+缺少标记时 verdict 为 `unknown`；非零退出为 `failed`；超过 `timeoutSeconds` 为 `timeout`。`unavailable` 表示评审者无法访问或评估交付成果。标记从完整 stdout 流式解析；保存的 stdout（最多 20000 字符）与摘要写入 `board.json` 的 `reviews`，并展示在任务详情。评审记录仍独立于协议的 Task/Run/Event。`pass`、`unknown`、`unavailable`、超时或进程错误不改动任务。已完成的 `fail` 按驳回处理：Host 以 system actor 记录 `task.rejected` 和评审摘要，并把原 Session 带着评审摘要和完整输出重新派发。进入 `done` 仍须人工验收。自动返工最多 3 次尝试，之后任务保持 `open` 并分配给人工，标记为需要人工决定。
 
 **任务级选择。** `taskAgents` 以任务 ID 为键保存 `{ executeAgentId?, reviewAgentIds? }`。它是插件元数据，不是协议字段：不改变任务状态、revision、`updatedAt` 或事件。`executeAgentId` 只是 UI 默认选中项，不会启动任务或占用 assignee。已删除 agent 的 id 在解析选择时被忽略；删除 agent 不会取消进行中的执行或评审。
 

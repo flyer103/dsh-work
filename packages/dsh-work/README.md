@@ -16,7 +16,7 @@ From a checkout of the [dsh-work repository](https://github.com/flyer103/dsh-wor
 dsh plugin --profile desktop add link:/absolute/path/to/dsh-work/packages/dsh-work
 ```
 
-Then restart DSH so the Host half reloads (or install from a package/directory through **Plugins → Add plugin**). The sidebar shows **Work board**. Requires DSH `^0.4.1-alpha.1` and Node >= 22 in the DSH runtime.
+Then restart DSH so the Host half reloads (or install from a package/directory through **Plugins → Add plugin**). The sidebar shows **Work board**. Requires DSH `>=0.4.0-0 <0.5.0-0` and Node >= 22 in the DSH runtime.
 
 ## A round trip
 

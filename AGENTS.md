@@ -15,7 +15,7 @@ npm test               # node --test across the repository
 npm run test:conformance -- --reference   # run the conformance suite against the reference board
 ```
 
-The workspace runs on the system Node (>=20 for tests). The DSH plugin itself targets the DSH runtime (`engines.node >=22`, `engines.dsh ^0.4.1-alpha.1`). Keep tests runnable on Node 20: do not use `node:sqlite` or other >20-only APIs in shared/test code.
+The workspace runs on the system Node (>=20 for tests). The DSH plugin itself targets the DSH runtime (`engines.node >=22`, `engines.dsh >=0.4.0-0 <0.5.0-0`). Keep tests runnable on Node 20: do not use `node:sqlite` or other >20-only APIs in shared/test code.
 
 ## Repository shape
 

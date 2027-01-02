@@ -16,7 +16,7 @@ dsh plugin --profile desktop add @flyer103/dsh-work
 dsh plugin --profile desktop add link:/absolute/path/to/dsh-work/packages/dsh-work
 ```
 
-重启 DSH 让 Host 半部加载（或通过 **Plugins → Add plugin** 选择目录/包）。侧栏会出现 **Work board**。要求 DSH `^0.4.1-alpha.1`，DSH 运行时 Node >= 22。
+重启 DSH 让 Host 半部加载（或通过 **Plugins → Add plugin** 选择目录/包）。侧栏会出现 **Work board**。要求 DSH `>=0.4.0-0 <0.5.0-0`，DSH 运行时 Node >= 22。
 
 ## 一次完整流程
 

@@ -744,7 +744,9 @@ export function createHost(ctx, config = {}) {
 }
 
 export function apply(ctx, config = {}) {
-  return createHost(ctx, config)
+  // Cordis 4.3.1-alpha treats a function plugin's return value as an effect.
+  // Returning the host object fails activation with TypeError: Invalid effect.
+  createHost(ctx, config)
 }
 
 export const inject = ['webServer']

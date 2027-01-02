@@ -8,21 +8,14 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        node: [22, 24]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: ${{ matrix.node }}
-      - name: Install workspace links
-        run: npm install --no-audit --no-fund
-      - name: Syntax check
-        run: npm run check
-      - name: Unit and conformance tests
-        run: npm test
-      - name: Conformance CLI (reference board)
-        run: npm run test:conformance -- --reference
+  plugin:
+    uses: flyer103/dsh-plugin-ci/.github/workflows/plugin-test.yml@v1.1
+    with:
+      package-manager: npm
+      working-directory: .
+      plugin-dir: packages/dsh-work
+      node-versions: '["22","24"]'
+      typecheck-command: npm run check
+      test-command: npm test && npm run test:conformance -- --reference
+      smoke-path: /dsh-work/api/state
+      smoke-headers: '{"x-dsh-work":"1"}'

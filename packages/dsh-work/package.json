@@ -1,6 +1,6 @@
 {
   "name": "@flyer103/dsh-work",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Reference DSH plugin for Work Board Protocol v0.1: a durable board, a session worker lane, leases, evidence and human acceptance.",
   "type": "module",
   "license": "MIT",

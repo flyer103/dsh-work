@@ -6,6 +6,13 @@
 
 * **Feedback loop for blocked and rejected work** — `work_block` accepts an optional structured question; answering it, a human reject, or an agent review `fail` re-dispatches the original session with the feedback. Review fail rejects as a system actor. After 3 attempts the open task is assigned to a human for a decision. Only a human accept still moves a task to `done`.
 
+## [0.2.2](https://github.com/flyer103/dsh-work/compare/v0.2.1...v0.2.2) (2027-01-02)
+
+
+### Bug Fixes
+
+* **dsh-work:** activate under Cordis 4.3 and adopt shared dsh-plugin-ci v1.1 ([#14](https://github.com/flyer103/dsh-work/issues/14)) ([cfbc1f6](https://github.com/flyer103/dsh-work/commit/cfbc1f61616fcdd886bf7dcd8f70207acb8266b9))
+
 ## [0.2.1](https://github.com/flyer103/dsh-work/compare/v0.2.0...v0.2.1) (2027-01-01)
 
 

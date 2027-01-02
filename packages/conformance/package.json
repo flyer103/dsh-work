@@ -1,6 +1,6 @@
 {
   "name": "@flyer103/work-board-conformance",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Executable conformance suite for Work Board Protocol v0.1 implementations.",
   "license": "MIT",
   "type": "module",
@@ -22,7 +22,7 @@
     "test": "node --test"
   },
   "dependencies": {
-    "@flyer103/work-board-protocol": "0.2.1"
+    "@flyer103/work-board-protocol": "0.2.2"
   },
   "engines": {
     "node": ">=20"

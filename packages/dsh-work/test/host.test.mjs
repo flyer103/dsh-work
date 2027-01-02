@@ -85,7 +85,7 @@ function setupHost(t, options = {}) {
   }
   if (options.leaseSeconds !== undefined) config.leaseSeconds = options.leaseSeconds
   if (options.boardName !== undefined) config.boardName = options.boardName
-  const host = apply(fake.ctx, config)
+  const host = createHost(fake.ctx, config)
   t.after(() => {
     for (const entry of fake.effects) {
       try {
@@ -188,6 +188,17 @@ test('index exports inject, apply, internals and wiring shape', () => {
   assert.equal(__internals.STATUS_BY_CODE, STATUS_BY_CODE)
 })
 
+test('apply returns no Cordis effect value and still registers the host', (t) => {
+  const fake = createFakeCtx()
+  const result = apply(fake.ctx, { dataDir: tempDir(t), sweepMs: 0, promptTimeoutMs: 0 })
+  t.after(() => {
+    for (const entry of fake.effects) entry.dispose?.()
+  })
+  assert.equal(result, undefined)
+  assert.equal(fake.routes.length, 3)
+  assert.equal(fake.registeredTools.length, TOOL_NAMES.length)
+})
+
 test('apply registers exact routes, nine tools and a swept lease timer, all via effects', (t) => {
   const realSetInterval = globalThis.setInterval
   const realClearInterval = globalThis.clearInterval
@@ -269,14 +280,14 @@ test('apply logs and continues when optional webServer or tools are missing', (t
 test('config is defensive and supports dataDir, leaseSeconds, sweepMs, boardName and now', async (t) => {
   const dir = tempDir(t)
   const fake = createFakeCtx()
-  const host = apply(fake.ctx, { dataDir: dir, leaseSeconds: 2, sweepMs: 15, boardName: '  My Board  ' })
+  const host = createHost(fake.ctx, { dataDir: dir, leaseSeconds: 2, sweepMs: 15, boardName: '  My Board  ' })
   t.after(() => { for (const entry of fake.effects) entry.dispose?.() })
   assert.equal(host.leaseMs, 2000)
   assert.equal(host.sweepMs, 15)
   assert.equal(host.boardName, 'My Board')
   assert.equal(host.store.filePath, join(dir, 'board.json'))
   const fallback = createFakeCtx()
-  const host2 = apply(fallback.ctx, { dataDir: dir, leaseSeconds: 'bad', sweepMs: -5, boardName: '' })
+  const host2 = createHost(fallback.ctx, { dataDir: dir, leaseSeconds: 'bad', sweepMs: -5, boardName: '' })
   t.after(() => { for (const entry of fallback.effects) entry.dispose?.() })
   assert.equal(host2.leaseMs, 300000)
   assert.equal(host2.sweepMs, 5000)
@@ -289,12 +300,12 @@ test('config is defensive and supports dataDir, leaseSeconds, sweepMs, boardName
     else process.env.DSH_HOME = previousHome
   })
   const envCtx = createFakeCtx()
-  const host3 = apply(envCtx.ctx, { dataDir: 123, sweepMs: 0 })
+  const host3 = createHost(envCtx.ctx, { dataDir: 123, sweepMs: 0 })
   t.after(() => { for (const entry of envCtx.effects) entry.dispose?.() })
   assert.equal(host3.store.filePath, join(envDir, 'dsh-work', 'board.json'))
   assert.equal(host3.sweepMs, 5000)
   const clockCtx = createFakeCtx()
-  const clockHost = apply(clockCtx.ctx, { dataDir: dir, now: () => 123456, sweepMs: 5000 })
+  const clockHost = createHost(clockCtx.ctx, { dataDir: dir, now: () => 123456, sweepMs: 5000 })
   t.after(() => { for (const entry of clockCtx.effects) entry.dispose?.() })
   const clockRes = await callRoute(routeFor(clockCtx, ROUTE_PREFIX + 'state'), { url: ROUTE_PREFIX + 'state' })
   assert.equal(clockRes.json().state.serverTime, 123456)
